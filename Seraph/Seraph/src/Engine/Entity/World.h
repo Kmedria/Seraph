@@ -87,9 +87,8 @@ struct Mesh {
 				line = line.substr(line.find(' ') + 1);
 				float y = -std::stof(line.substr(0, line.find(' ')));
 				line = line.substr(line.find(' ') + 1);
-				float z = std::stof(line);
-				float dist = sqrt(x * x + y * y + z * z);
-				verticesLoaded.push_back({ { x,  y, z }, {1.0f, 1.0f, 1.0f, 1.0f} });
+				float z =  std::stof(line);
+				verticesLoaded.push_back({ { x,  y, z }, {0,0,0}, { 255, 255, 255, 255 } });
 			}
 			else if ('f' == line[0]) {
 				line = line.substr(line.find(' ') + 1);
@@ -148,15 +147,29 @@ struct GameObject {
 			float y = mesh->m_vertexData[index].pos[1] + yShift;
 			float z = mesh->m_vertexData[index].pos[2] + zShift;
 
+			float xNorm = mesh->m_vertexData[index].normal[0] + xShift;
+			float yNorm = mesh->m_vertexData[index].normal[1] + yShift;
+			float zNorm = mesh->m_vertexData[index].normal[2] + zShift;
+
 			mesh->m_vertexData[index].pos[0] = x * cosf(spinAlongY) + z * sinf(spinAlongY);
 			mesh->m_vertexData[index].pos[1] = y;
 			mesh->m_vertexData[index].pos[2] = z * cosf(spinAlongY) - x * sinf(spinAlongY);
 
+			//mesh->m_vertexData[index].normal[0] = xNorm * cosf(spinAlongY) + zNorm * sinf(spinAlongY);
+			//mesh->m_vertexData[index].normal[1] = yNorm;
+			//mesh->m_vertexData[index].normal[2] = zNorm * cosf(spinAlongY) - xNorm * sinf(spinAlongY);
+
 			y = mesh->m_vertexData[index].pos[1];
 			z = mesh->m_vertexData[index].pos[2];
 
+			yNorm = mesh->m_vertexData[index].normal[1];
+			zNorm = mesh->m_vertexData[index].normal[2];
+
 			mesh->m_vertexData[index].pos[1] = y * cosf(spinAlongX) - z * sinf(spinAlongX);
 			mesh->m_vertexData[index].pos[2] = z * cosf(spinAlongX) + y * sinf(spinAlongX);
+
+			//mesh->m_vertexData[index].normal[1] = yNorm * cosf(spinAlongX) - zNorm * sinf(spinAlongX);
+			//mesh->m_vertexData[index].normal[2] = zNorm * cosf(spinAlongX) + yNorm * sinf(spinAlongX);
 		}
 	}
 

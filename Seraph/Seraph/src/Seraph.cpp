@@ -6,12 +6,12 @@
 #include <iomanip>
 #include <chrono>
 
+// #include <Windows.h>
+
 #include "Engine/Entity/World.h"
 
 int initEngine();
 int runEngine();
-
-void clipVertices(std::vector<Vertex>& verts, std::vector<uint16_t>& indices, float scaleLeft, bool compareLessThan, float scaleRight, bool xUsed, bool flip);
 
 int main() {
 
@@ -35,20 +35,20 @@ int initEngine() {
 	Timer(engineInit, "Seraph Engine Initialisation");
 
 	const char* name = "Seraph";
-	int height = 540*2;
-	int width = 960*2;
+	int height = 540;
+	int width = 960;
 
 	seraph.rendererContext = Renderer::Context("Seraph", width, height);
 	seraph.rendererContext.vertices.clear();
 	seraph.rendererContext.indices.clear();
-	seraph.rendererContext.vertices.push_back({ {  0.5f,  0.5f, 2.0f}, {1.0f, 1.0f, 1.0f, 1.0f} });
-	seraph.rendererContext.vertices.push_back({ {  0.5f,  0.5f, 1.0f}, {1.0f, 1.0f, 1.0f, 1.0f} });
-	seraph.rendererContext.vertices.push_back({ {  0.5f, -0.5f, 2.0f}, {1.0f, 1.0f, 1.0f, 1.0f} });
-	seraph.rendererContext.vertices.push_back({ {  0.5f, -0.5f, 1.0f}, {1.0f, 1.0f, 1.0f, 1.0f} });
-	seraph.rendererContext.vertices.push_back({ { -0.5f,  0.5f, 2.0f}, {1.0f, 1.0f, 1.0f, 1.0f} });
-	seraph.rendererContext.vertices.push_back({ { -0.5f,  0.5f, 1.0f}, {1.0f, 1.0f, 1.0f, 1.0f} });
-	seraph.rendererContext.vertices.push_back({ { -0.5f, -0.5f, 2.0f}, {1.0f, 1.0f, 1.0f, 1.0f} });
-	seraph.rendererContext.vertices.push_back({ { -0.5f, -0.5f, 1.0f}, {1.0f, 1.0f, 1.0f, 1.0f} });
+	seraph.rendererContext.vertices.push_back({ {  500,  500, 2000}, {0,0,0}, { 255, 255, 255, 255 } });
+	seraph.rendererContext.vertices.push_back({ {  500,  500, 1000}, {0,0,0}, {255, 255, 255, 255} });
+	seraph.rendererContext.vertices.push_back({ {  500,  -500, 2000}, {0,0,0}, {255, 255, 255, 255} });
+	seraph.rendererContext.vertices.push_back({ {  500,  -500, 1000}, {0,0,0}, {255, 255, 255, 255} });
+	seraph.rendererContext.vertices.push_back({ {  -500,  500, 2000}, {0,0,0}, {255, 255, 255, 255} });
+	seraph.rendererContext.vertices.push_back({ {  -500,  500, 1000}, {0,0,0}, {255, 255, 255, 255} });
+	seraph.rendererContext.vertices.push_back({ {  -500,  -500, 2000}, {0,0,0}, {255, 255, 255, 255} });
+	seraph.rendererContext.vertices.push_back({ {  -500,  -500, 1000}, {0,0,0}, {255, 255, 255, 255} });
 	//seraph.rendererContext.vertices = { { {0,  1.0f},   {0.5f, 0.0f, 0.0f, 0.5f} },
 	//								    { {0.5f, -0.5f},  {0.0f, 0.5f, 0.0f, 0.5f} },
 	// 							        { {-0.5f, -0.5f}, {0.0f, 0.0f, 0.5f, 0.5f} } };
@@ -66,6 +66,59 @@ int initEngine() {
 int runEngine() {
 
 	Timer(engineRun, "Seraph Engine Running");
+
+	// Our state
+	bool show_demo_window = true;
+	bool show_another_window = false;
+	ImVec4 clear_color = ImVec4(0.45f, 0.55f, 0.60f, 1.00f);
+
+	//if (vkCreateDescriptorPool(seraph.rendererContext.vk_device, &pool_info, nullptr, &seraph.rendererContext.imguiPool) != VK_SUCCESS) {
+	//	throwError("failed to create instance!", logLevelCritical);
+	//}
+
+	// 2: initialize imgui library
+
+	//this initializes the core structures of imgui
+	IMGUI_CHECKVERSION();
+	ImGui::CreateContext();
+	ImGuiIO& io = ImGui::GetIO();
+	io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;     // Enable Keyboard Controls
+	io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;      // Enable Gamepad Controls
+	io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;         // IF using Docking Branch
+	io.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;
+	ImGui::StyleColorsDark();
+	ImGuiStyle& style = ImGui::GetStyle();
+	if (io.ConfigFlags & ImGuiConfigFlags_ViewportsEnable)
+	{
+		style.WindowRounding = 0.0f;
+		style.Colors[ImGuiCol_WindowBg].w = 1.0f;
+	}
+	ImGui_ImplGlfw_InitForVulkan(seraph.rendererContext.window, true);
+
+	//this initializes imgui for Vulkan
+	ImGui_ImplVulkan_InitInfo init_info = {};
+	init_info.Instance = seraph.rendererContext.vk_instance;
+	init_info.PhysicalDevice = seraph.rendererContext.vk_physicalDevice;
+	init_info.Device = seraph.rendererContext.vk_device;
+	init_info.Queue = seraph.rendererContext.vk_graphicsQueue;
+	init_info.QueueFamily = seraph.rendererContext.graphicsQueueFamilyCount;
+	init_info.PipelineCache = VK_NULL_HANDLE;
+	init_info.DescriptorPool = seraph.rendererContext.vk_descriptorPool;
+	init_info.RenderPass = seraph.rendererContext.vk_renderPass;
+	init_info.Subpass = 0;
+	init_info.MinImageCount = seraph.rendererContext.vk_swapChainImages.size();
+	init_info.ImageCount = seraph.rendererContext.vk_swapChainImages.size();
+	init_info.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
+	init_info.Allocator = nullptr;
+	init_info.CheckVkResultFn = nullptr;
+
+	ImGui_ImplVulkan_Init(&init_info);
+	//ImGui_ImplVulkan_CreateFontsTexture();
+
+	//VkDescriptorSet m_Dset = ImGui_ImplVulkan_AddTexture(seraph.rendererContext.vk_textureSampler, seraph.rendererContext.vk_swapChainImageViews[currentFrame], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+	// std::vector<VkImageView> m_SwapChainImageViews;
+
+	///////////////////////////////////////
 
 	DataBlockCodeType p1_Code = seraph.memoryArena.allocateData(sizeof(Player));
 	DataBlockCodeType p2_Code = seraph.memoryArena.allocateData(sizeof(Player));
@@ -91,7 +144,7 @@ int runEngine() {
 	// set world data
 	seraph.rendererContext.vertices.clear();
 	seraph.rendererContext.indices.clear();
-	
+
 	Mesh teapotMesh;
 	GameObject teapot;
 	teapot.mesh = &teapotMesh;
@@ -104,39 +157,95 @@ int runEngine() {
 	Mesh floorMesh;
 	GameObject floor;
 	floor.mesh = &floorMesh;
-	floorMesh.m_vertexCount = 121; // 10 by 10 grid needs 11 by 11 points
+	int n = 100;
+	floorMesh.m_vertexCount = (n+1)*(n+1); // 10 by 10 grid needs 11 by 11 points
 	floorMesh.m_vertexData = new Vertex[floorMesh.m_vertexCount];
-	floorMesh.m_indicesCount = 100*2*3 * 2;
+	floorMesh.m_indicesCount = (n*n) * 2 * 3;
 	floorMesh.m_indices = new uint16_t[floorMesh.m_indicesCount];
 
-	for (int i = 0; i < 11; i++) {
-		for (int k = 0; k < 11; k++) {
-			floorMesh.m_vertexData[i*11+k] = Vertex({ {  (i - 5.5f)*10,  10, (k - 5.5f) *10}, {1.0f, 1.0f, 1.0f, 1.0f} });
+	srand(time(0));
+
+	int numWaves = 10;
+
+	std::vector<float> ampValues;
+	std::vector<float> wavelength;
+	std::vector<float> rotation;
+	std::vector<float> phase;
+
+	for (int i = 0; i < numWaves; i++) {
+		ampValues.push_back(2*((float)rand()) / RAND_MAX);
+		wavelength.push_back(100*((float)rand()) / RAND_MAX);
+		rotation.push_back(10*pi*((float)rand()) / RAND_MAX);
+		phase.push_back(10*pi*((float)rand()) / RAND_MAX);
+	}
+
+	for (int i = 0; i < n+1; i++) {
+		for (int k = 0; k < n+1; k++) {
+			float y = 0;
+			float x = i;
+			float z = k;
+			for (int j = 0; j < numWaves; j++) {
+				//y += ampValues[j] * sin(1 * x * XRatios[j] + 360 * XphaseShifts[j]) + YampValues[j] * sin(1 * y * YRatios[j] + 360 * YphaseShifts[j]);
+				y += ampValues[j] * sin((2 * pi / wavelength[j]) * (x * cos(rotation[j]) + z * sin(rotation[j])) + phase[j]);
+			}
+
+			floorMesh.m_vertexData[i * (n + 1) + k] = Vertex({ {x, y, z}, {0,0,0}, { 255, 255, 255, 255 } });
 		}
 	}
 	//seraph.rendererContext.vertices = { { {0,  1.0f},   {0.5f, 0.0f, 0.0f, 0.5f} },
 	//								    { {0.5f, -0.5f},  {0.0f, 0.5f, 0.0f, 0.5f} },
 	// 							        { {-0.5f, -0.5f}, {0.0f, 0.0f, 0.5f, 0.5f} } };
 
-	std::vector<uint16_t> floorIndexData;
+	for (int i = 0; i < n+1; i++) {
+		for (int k = 0; k < n+1; k++) {
+			if (k != n && i != n) {
+				floorMesh.m_indices[2 * 3 * (i * n + k)] = i * (n + 1) + k;
+				floorMesh.m_indices[2 * 3 * (i * n + k) + 1] = i * (n + 1) + (k + 1);
+				floorMesh.m_indices[2 * 3 * (i * n + k) + 2] = (i + 1) * (n + 1) + k;
 
-	for (int i = 0; i < 11; i++) {
-		for (int k = 0; k < 11; k++) {
-			if (k != 10 && i != 10) {
-				floorMesh.m_indices[2 * 2 * 3 * (i * 10 + k)] = i * 11 + k;
-				floorMesh.m_indices[2 * 2 * 3 * (i * 10 + k) + 1] = i * 11 + (k + 1);
-				floorMesh.m_indices[2 * 2 * 3 * (i * 10 + k) + 2] = (i + 1) * 11 + k;
-				floorMesh.m_indices[2 * 2 * 3 * (i * 10 + k) + 3] = i * 11 + (k + 1);
-				floorMesh.m_indices[2 * 2 * 3 * (i * 10 + k) + 4] = (i + 1) * 11 + (k + 1);
-				floorMesh.m_indices[2 * 2 * 3 * (i * 10 + k) + 5] = (i + 1) * 11 + k;
+				floorMesh.m_indices[2 * 3 * (i * n + k) + 3] = i * (n + 1) + (k + 1);
+				floorMesh.m_indices[2 * 3 * (i * n + k) + 4] = (i + 1) * (n + 1) + (k + 1);
+				floorMesh.m_indices[2 * 3 * (i * n + k) + 5] = (i + 1) * (n + 1) + k;
+			}
+		}
+	}
 
-				// same points just anit clockise for reverse viewing.
-				floorMesh.m_indices[2 * 2 * 3 * (i * 10 + k) + 6] = i * 11 + k;
-				floorMesh.m_indices[2 * 2 * 3 * (i * 10 + k) + 2 + 6] = i * 11 + (k + 1);
-				floorMesh.m_indices[2 * 2 * 3 * (i * 10 + k) + 1 + 6] = (i + 1) * 11 + k;
-				floorMesh.m_indices[2 * 2 * 3 * (i * 10 + k) + 3 + 6] = i * 11 + (k + 1);
-				floorMesh.m_indices[2 * 2 * 3 * (i * 10 + k) + 5 + 6] = (i + 1) * 11 + (k + 1);
-				floorMesh.m_indices[2 * 2 * 3 * (i * 10 + k) + 4 + 6] = (i + 1) * 11 + k;
+	for (int i = 0; i < n + 1; i++) {
+		for (int k = 0; k < n + 1; k++) {
+			if (k != n && i != n) {
+				Vertex& v1 = floorMesh.m_vertexData[floorMesh.m_indices[2 * 3 * (i * n + k)]];
+				Vertex& v2 = floorMesh.m_vertexData[floorMesh.m_indices[2 * 3 * (i * n + k) + 1]];
+				Vertex& v3 = floorMesh.m_vertexData[floorMesh.m_indices[2 * 3 * (i * n + k) + 2]];
+
+				Vec3 temp1 = v1.pos - v2.pos;
+				Vec3 temp2 = v3.pos - v2.pos;
+
+				Vec3 normal = Vec3::cross(temp1, temp2);
+
+				v1.normal += normal;
+				v2.normal += normal;
+				v3.normal += normal;
+
+				Vertex& v4 = floorMesh.m_vertexData[floorMesh.m_indices[2 * 3 * (i * n + k) + 3]];
+				Vertex& v5 = floorMesh.m_vertexData[floorMesh.m_indices[2 * 3 * (i * n + k) + 4]];
+				Vertex& v6 = floorMesh.m_vertexData[floorMesh.m_indices[2 * 3 * (i * n + k) + 5]];
+
+				temp1 = v4.pos - v5.pos;
+				temp2 = v6.pos - v5.pos;
+
+				normal = Vec3::cross(temp1, temp2);
+
+				v4.normal += normal;
+				v5.normal += normal;
+				v6.normal += normal;
+			}
+		}
+	}
+
+	for (int i = 0; i < n + 1; i++) {
+		for (int k = 0; k < n + 1; k++) {
+			if (0 != floorMesh.m_vertexData[i * (n + 1) + k].normal.abs()) {
+				floorMesh.m_vertexData[i * (n + 1) + k].normal /= floorMesh.m_vertexData[i * (n + 1) + k].normal.abs();
 			}
 		}
 	}
@@ -163,583 +272,540 @@ int runEngine() {
 	double lastX = 0, lastY = 0;
 	glfwGetCursorPos(seraph.rendererContext.window, &lastX, &lastY);
 
-	if (glfwRawMouseMotionSupported()) glfwSetInputMode(seraph.rendererContext.window, GLFW_RAW_MOUSE_MOTION, GLFW_TRUE);
+	//if (glfwRawMouseMotionSupported()) glfwSetInputMode(seraph.rendererContext.window, GLFW_RAW_MOUSE_MOTION, GLFW_TRUE);
 
-	glfwSetInputMode(seraph.rendererContext.window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+	//glfwSetInputMode(seraph.rendererContext.window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
 
 	double elapsedTime = 0;
 
+	double timeTakenForFrame = 0;
+	double timeTakenForDraw = 0;
+	double timeTakenForPoll = 0;
+	double timeTakenForRot = 0;
+	double timeTakenForAddToVec = 0;
+
 	int frameCount = 0;
 
+	bool fullScreen = true;
+	float screenTime;
+
 	while (!Renderer::frameClosed(seraph.rendererContext)) {
-		//Timer(a, "FIRST");
-		glfwPollEvents();
+
+		Timer(mainFrameTime, "Frame Time: ", timeTakenForFrame);
+
+		// //Timer(a, "FIRST");
 		{
-			//Timer(b, "SECOND");
-			frameCount++;
+			glfwPollEvents();
+		}
 
-			double timeDelta = glfwGetTime() - lastFrameTime;
-			lastFrameTime = glfwGetTime();
+		// Start the Dear ImGui frame
+		ImGui_ImplVulkan_NewFrame();
+		ImGui_ImplGlfw_NewFrame();
+		ImGui::NewFrame();
 
-			elapsedTime += timeDelta;
+		static bool demoShow = true;
 
-			if (elapsedTime > 1) {
-				//std::cout << frameCount << "\r";
-				//frameCount = 0;
-				//elapsedTime = 0;
-			}
+		// 1. Show the big demo window (Most of the sample code is in ImGui::ShowDemoWindow()! You can browse its code to learn more about Dear ImGui!).
+		ImGui::ShowDemoWindow(&demoShow);
 
-			float aspectRatio = (seraph.rendererContext.windowHeight + 0.0f) / seraph.rendererContext.windowWidth;
-			float fovRadians = 1.0f / tanf(seraph.rendererContext.theta * 0.5f / 180.0f * pi);
+		{
 
-			clipVertices(seraph.rendererContext.vertices, seraph.rendererContext.indices, fovRadians * aspectRatio, true, -1.0, true, false);
-			clipVertices(seraph.rendererContext.vertices, seraph.rendererContext.indices, fovRadians, true, -1.0, false, false);
-			clipVertices(seraph.rendererContext.vertices, seraph.rendererContext.indices, fovRadians * aspectRatio, false, 1.0, true, true);
-			clipVertices(seraph.rendererContext.vertices, seraph.rendererContext.indices, fovRadians, false, 1.0, false, true);
+			ImGuiWindowFlags window_flags = ImGuiWindowFlags_MenuBar | ImGuiWindowFlags_NoDocking;
+			static ImGuiDockNodeFlags dockspace_flags = ImGuiDockNodeFlags_None | ImGuiDockNodeFlags_PassthruCentralNode;
 
-			if (seraph.rendererContext.vertices.size() > 0 && seraph.rendererContext.indices.size() > 0) {
-				Renderer::updateBuffer(seraph.rendererContext);
-			}
+			static bool createDockspace = true;
 
-			Renderer::runFrame(seraph.rendererContext);
+			static bool firstEver = true;
 
-			double xDynamicShift = 0, yDynamicShift = 0, zDynamicShift = 0;
-			double xWorldShift = 0, yWorldShift = 0, zWorldShift = 0;
+			ImGuiViewport* view = ImGui::GetMainViewport();
 
-			int state = glfwGetKey(seraph.rendererContext.window, GLFW_KEY_W);
-			if (state == GLFW_PRESS) {
-				zWorldShift -= speed * timeDelta;
-			}
-			state = glfwGetKey(seraph.rendererContext.window, GLFW_KEY_A);
-			if (state == GLFW_PRESS) {
-				xWorldShift += speed * timeDelta;
-			}
-			state = glfwGetKey(seraph.rendererContext.window, GLFW_KEY_S);
-			if (state == GLFW_PRESS) {
-				zWorldShift += speed * timeDelta;
-			}
-			state = glfwGetKey(seraph.rendererContext.window, GLFW_KEY_D);
-			if (state == GLFW_PRESS) {
-				xWorldShift -= speed * timeDelta;
-			}
-			state = glfwGetKey(seraph.rendererContext.window, GLFW_KEY_SPACE);
-			if (state == GLFW_PRESS) {
-				yWorldShift += speed * timeDelta;
-			}
-			state = glfwGetKey(seraph.rendererContext.window, GLFW_KEY_LEFT_CONTROL);
-			if (state == GLFW_PRESS) {
-				yWorldShift -= speed * timeDelta;
-			}
-			state = glfwGetKey(seraph.rendererContext.window, GLFW_KEY_LEFT_SHIFT);
-			if (state == GLFW_PRESS) {
-				xWorldShift *= 10;
-				yWorldShift *= 10;
-				zWorldShift *= 10;
-			}
-			state = glfwGetKey(seraph.rendererContext.window, GLFW_KEY_LEFT_ALT);
-			if (state == GLFW_PRESS) {
-				if (0 == cursorMode) {
-					glfwSetInputMode(seraph.rendererContext.window, GLFW_CURSOR, GLFW_CURSOR_HIDDEN);
-					cursorMode = 1;
-				}
-				else {
-					glfwSetInputMode(seraph.rendererContext.window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
-					cursorMode = 0;
-				}
-			}
-			state = glfwGetKey(seraph.rendererContext.window, GLFW_KEY_UP);
-			if (state == GLFW_PRESS) {
-				zDynamicShift -= speed * timeDelta;
-			}
-			state = glfwGetKey(seraph.rendererContext.window, GLFW_KEY_LEFT);
-			if (state == GLFW_PRESS) {
-				xDynamicShift += speed * timeDelta;
-			}
-			state = glfwGetKey(seraph.rendererContext.window, GLFW_KEY_DOWN);
-			if (state == GLFW_PRESS) {
-				zDynamicShift += speed * timeDelta;
-			}
-			state = glfwGetKey(seraph.rendererContext.window, GLFW_KEY_RIGHT);
-			if (state == GLFW_PRESS) {
-				xDynamicShift -= speed * timeDelta;
-			}
-			state = glfwGetKey(seraph.rendererContext.window, GLFW_KEY_KP_8);
-			if (state == GLFW_PRESS) {
-				yDynamicShift += speed * timeDelta;
-			}
-			state = glfwGetKey(seraph.rendererContext.window, GLFW_KEY_KP_2);
-			if (state == GLFW_PRESS) {
-				yDynamicShift -= speed * timeDelta;
-			}
-			state = glfwGetKey(seraph.rendererContext.window, GLFW_KEY_RIGHT_SHIFT);
-			if (state == GLFW_PRESS) {
-				xDynamicShift *= 10;
-				yDynamicShift *= 10;
-				zDynamicShift *= 10;
+			ImVec2 size = ImVec2(view->Size.x, view->Size.y);
+
+			if (firstEver) {
+				firstEver = false;
+				ImGui::SetNextWindowViewport(view->ID);
 			}
 
-			double newX;
-			double newY;
-			glfwGetCursorPos(seraph.rendererContext.window, &newX, &newY);
+			if (createDockspace) {
+				ImGui::SetNextWindowPos(view->Pos);
+				ImGui::SetNextWindowSize(size);
 
-			double diffX = newX - lastX;
-			double diffY = (newY - lastY);
+				window_flags |= ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove;
+				window_flags |= ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNavFocus | ImGuiWindowFlags_NoBackground;
 
-			double spinAlongY = -diffX / seraph.rendererContext.windowWidth * 2 * 2 * pi;
-			double spinAlongX = diffY / seraph.rendererContext.windowHeight * 2 * 2 * pi;
+				ImGui::Begin("Dockspace", &createDockspace, window_flags);                          // Create a window called "Hello, world!" and append into it
+				ImGuiID dockspace_id = ImGui::GetID("DockSpace");
+				ImGui::DockSpace(dockspace_id, size, dockspace_flags);
+				ImGui::End();
+			}	
+		}
 
-			if (spinAlongX + elapsedAngleX >= pi / 4) {
-				//spinAlongX = pi / 4 - elapsedAngleX;
-			}
-			if (spinAlongX + elapsedAngleX <= -pi / 4) {
-				//spinAlongX = -pi / 4 - elapsedAngleX;
-			}
+		double timeDelta = glfwGetTime() - lastFrameTime;
+		lastFrameTime = glfwGetTime();
 
-			elapsedAngleX += spinAlongX;
-			elapsedAngleY += spinAlongY;
+		{
+			ImGui::Begin("hi", &fullScreen, ImGuiWindowFlags_NoBackground);
+			ImGui::Text("Application average %.3f ms/frame (%.1f FPS)", 1000.0f / io.Framerate, io.Framerate);
+			ImGui::Text("Frame time %.3f ms/frame", timeTakenForFrame / 1000.0f);
+			ImGui::Text("GLFWPoll time %.3f ms/frame", timeTakenForPoll / 1000.0f);
+			ImGui::Text("Draw time %.3f ms/frame", timeTakenForDraw / 1000.0f);
+			ImGui::Text("Rot time %.3f ms/frame", timeTakenForRot / 1000.0f);
+			ImGui::Text("Add time %.3f ms/frame", timeTakenForAddToVec / 1000.0f);
+			ImGui::End();
+		}
 
-			/////////////////// percentage of screen travelled              x2 for speed, x2pi for radian.
+		{
+			ImGui::Begin("hello");
+			ImVec2 viewportPanelSize = ImGui::GetContentRegionAvail();
+			//ImGui::Image(m_Dset, ImVec2{ viewportPanelSize.x, viewportPanelSize.y });
+			ImGui::End();
+		}
 
-			// rotation around the y-axis (looking around)
+		//Timer(b, "SECOND");
+		frameCount++;
 
-			//teapot.shiftNRot(xShift, yShift, zShift, spinAlongY, spinAlongX);
+		elapsedTime += timeDelta;
 
+		if (elapsedTime > 1) {
+			//std::cout << frameCount << "\r";
+			frameCount = 0;
+			elapsedTime = 0;
+		}
+
+		if (seraph.rendererContext.vertices.size() > 0 && seraph.rendererContext.indices.size() > 0) {
+			Renderer::updateBuffer(seraph.rendererContext);
+		}
+
+		// Rendering
+		ImGui::Render();
+		// Update and Render additional Platform Windows
+		if (io.ConfigFlags & ImGuiConfigFlags_ViewportsEnable)
+		{
+			ImGui::UpdatePlatformWindows();
+			ImGui::RenderPlatformWindowsDefault();
+		}
+
+		ImDrawData* drawData = ImGui::GetDrawData();
+		{
+			Timer(cullingTimer, "Timer For Culling", timeTakenForDraw);
+			Renderer::runFrame(seraph.rendererContext, drawData);
+
+		}
+
+		double xDynamicShift = 0, yDynamicShift = 0, zDynamicShift = 0;
+		double xWorldShift = 0, yWorldShift = 0, zWorldShift = 0;
+
+		int state = glfwGetKey(seraph.rendererContext.window, GLFW_KEY_W);
+		if (state == GLFW_PRESS) {
+			zWorldShift -= speed * timeDelta;
+		}
+		state = glfwGetKey(seraph.rendererContext.window, GLFW_KEY_A);
+		if (state == GLFW_PRESS) {
+			xWorldShift += speed * timeDelta;
+		}
+		state = glfwGetKey(seraph.rendererContext.window, GLFW_KEY_S);
+		if (state == GLFW_PRESS) {
+			zWorldShift += speed * timeDelta;
+		}
+		state = glfwGetKey(seraph.rendererContext.window, GLFW_KEY_D);
+		if (state == GLFW_PRESS) {
+			xWorldShift -= speed * timeDelta;
+		}
+		state = glfwGetKey(seraph.rendererContext.window, GLFW_KEY_SPACE);
+		if (state == GLFW_PRESS) {
+			yWorldShift += speed * timeDelta;
+		}
+		state = glfwGetKey(seraph.rendererContext.window, GLFW_KEY_LEFT_CONTROL);
+		if (state == GLFW_PRESS) {
+			yWorldShift -= speed * timeDelta;
+		}
+		state = glfwGetKey(seraph.rendererContext.window, GLFW_KEY_LEFT_SHIFT);
+		if (state == GLFW_PRESS) {
+			xWorldShift *= 10;
+			yWorldShift *= 10;
+			zWorldShift *= 10;
+		}
+
+		state = glfwGetKey(seraph.rendererContext.window, GLFW_KEY_UP);
+		if (state == GLFW_PRESS) {
+			zDynamicShift -= speed * timeDelta;
+		}
+		state = glfwGetKey(seraph.rendererContext.window, GLFW_KEY_LEFT);
+		if (state == GLFW_PRESS) {
+			xDynamicShift += speed * timeDelta;
+		}
+		state = glfwGetKey(seraph.rendererContext.window, GLFW_KEY_DOWN);
+		if (state == GLFW_PRESS) {
+			zDynamicShift += speed * timeDelta;
+		}
+		state = glfwGetKey(seraph.rendererContext.window, GLFW_KEY_RIGHT);
+		if (state == GLFW_PRESS) {
+			xDynamicShift -= speed * timeDelta;
+		}
+		state = glfwGetKey(seraph.rendererContext.window, GLFW_KEY_KP_8);
+		if (state == GLFW_PRESS) {
+			yDynamicShift += speed * timeDelta;
+		}
+		state = glfwGetKey(seraph.rendererContext.window, GLFW_KEY_KP_2);
+		if (state == GLFW_PRESS) {
+			yDynamicShift -= speed * timeDelta;
+		}
+		state = glfwGetKey(seraph.rendererContext.window, GLFW_KEY_RIGHT_SHIFT);
+		if (state == GLFW_PRESS) {
+			xDynamicShift *= 10;
+			yDynamicShift *= 10;
+			zDynamicShift *= 10;
+		}
+
+		double newX;
+		double newY;
+		glfwGetCursorPos(seraph.rendererContext.window, &newX, &newY);
+
+		double diffX = newX - lastX;
+		double diffY = (newY - lastY);
+
+		double spinAlongY = -diffX / seraph.rendererContext.windowWidth * 2 * 2 * pi;
+		double spinAlongX = diffY / seraph.rendererContext.windowHeight * 2 * 2 * pi;
+
+		if (spinAlongX + elapsedAngleX >= pi / 4) {
+			//spinAlongX = pi / 4 - elapsedAngleX;
+		}
+		if (spinAlongX + elapsedAngleX <= -pi / 4) {
+			//spinAlongX = -pi / 4 - elapsedAngleX;
+		}
+
+		//elapsedAngleX += spinAlongX;
+		//elapsedAngleY += spinAlongY;
+
+		/////////////////// percentage of screen travelled              x2 for speed, x2pi for radian.
+
+		// rotation around the y-axis (looking around)
+
+		//teapot.shiftNRot(xShift, yShift, zShift, spinAlongY, spinAlongX);
+
+		bool found = true;
+		int indexFound = 0;
+
+		int gravity = 10;
+
+		Vec3 p0{ 0, -1, 0 };
+		Vec3 u = Vec3{ 0,0,0 } - p0;
+
+		{
 			bool found = false;
-			int indexFound = 0;
 
-			int gravity = 10;
-
-			Vec3 p0 { 0, -1, 0 };
-			Vec3 u = Vec3{0,0,0} - p0;
-
-			while (!found && indexFound < seraph.rendererContext.indices.size()) {
-
-				Vertex p1 = seraph.rendererContext.vertices[seraph.rendererContext.indices[indexFound]];
-				Vertex p2 = seraph.rendererContext.vertices[seraph.rendererContext.indices[indexFound+1]];
-				Vertex p3 = seraph.rendererContext.vertices[seraph.rendererContext.indices[indexFound+2]];
-
-				Vec3 v1to2 = p2.pos - p1.pos;
-				Vec3 v1to3 = p3.pos - p1.pos;
-
-				Vec3 normal = Vec3::cross(v1to2, v1to3);
-
-				float dot = Vec3::dot(normal, u);
-
-				if (abs(dot) > 1e-6) {
-
-					Vec3 w = p0 - p1.pos;
-					float fac = -Vec3::dot(normal, w) / dot;
-					u = fac * u;
-					Vec3 out = p0 + u;
-					if (out.abs() < 2) {
-						found = true;
-					}
-				} 
-
-				indexFound += 3;
-			}
-
-			teapot.shiftNRot(xWorldShift+xDynamicShift, yWorldShift + yDynamicShift, zWorldShift + zDynamicShift, spinAlongY, spinAlongX);
-			floor.shiftNRot(xWorldShift, yWorldShift, zWorldShift, spinAlongY, spinAlongX);
-
-			seraph.rendererContext.indices.clear();
-			seraph.rendererContext.vertices.clear();
-			teapot.addToBufferNoIndex(seraph.rendererContext.vertices, seraph.rendererContext.indices);
-			floor.addToBufferNoIndex(seraph.rendererContext.vertices, seraph.rendererContext.indices);
-
-			for (int index = 0; index < seraph.rendererContext.indices.size(); index+=3) {
-
+			//Timer(rotTimer, "Timer For collision", timeTakenForShading);
+			for (int index = 0; index < seraph.rendererContext.indices.size(); index += 3) {
+				break;
 				int v1Pos = seraph.rendererContext.indices[index];
-				int v2Pos = seraph.rendererContext.indices[index+1];
-				int v3Pos = seraph.rendererContext.indices[index+2];
+				int v2Pos = seraph.rendererContext.indices[index + 1];
+				int v3Pos = seraph.rendererContext.indices[index + 2];
 
 				Vec3 v1 = seraph.rendererContext.vertices[v1Pos].pos;
 				Vec3 v2 = seraph.rendererContext.vertices[v2Pos].pos;
 				Vec3 v3 = seraph.rendererContext.vertices[v3Pos].pos;
 
-				Vec3 sum = v1 + v2 + v3;
+				float minMag = v1.abs();
+				minMag = std::min(v2.abs(), minMag);
+				minMag = std::min(v3.abs(), minMag);
 
-				Vec3 v1to2 = v2 - v1;
-				Vec3 v1to3 = v3 - v1;
 
-				Vec3 normal = Vec3::cross(v1to2, v1to3);
-				normal = normal / normal.abs();
-				Vec3 other = (1.0 / 3.0) * sum;
-
-				float brightness = Vec3::dot(normal, other)/ (normal.abs() * other.abs());
-
-				brightness = asin(brightness) / pi * 180;
-
-				if (brightness > 90) {
-					brightness = 0;
+				if (minMag < 0.5) {
+					found = true;
+					break;
 				}
-
-				//brightness = 1;
-				brightness /= 90;
-
-				//brightness = -log(1 / brightness - 1);
-
-				//brightness *= abs(brightness);
-
-				if (abs(normal.z) > abs(normal.x) && abs(normal.z) > abs(normal.y)) {
-					seraph.rendererContext.vertices[v1Pos].color[0] = 0;
-					seraph.rendererContext.vertices[v1Pos].color[1] = 0;
-					seraph.rendererContext.vertices[v1Pos].color[2] = brightness;
-
-					seraph.rendererContext.vertices[v2Pos].color[0] = 0;
-					seraph.rendererContext.vertices[v2Pos].color[1] = 0;
-					seraph.rendererContext.vertices[v2Pos].color[2] = brightness;
-
-					seraph.rendererContext.vertices[v3Pos].color[0] = 0;
-					seraph.rendererContext.vertices[v3Pos].color[1] = 0;
-					seraph.rendererContext.vertices[v3Pos].color[2] = brightness;
-
-				}  if (abs(normal.y) > abs(normal.x) && abs(normal.y) > abs(normal.z)) {
-					seraph.rendererContext.vertices[v1Pos].color[0] = 0;
-					seraph.rendererContext.vertices[v1Pos].color[1] = brightness;
-					seraph.rendererContext.vertices[v1Pos].color[2] = 0;
-
-					seraph.rendererContext.vertices[v2Pos].color[0] = 0;
-					seraph.rendererContext.vertices[v2Pos].color[1] = brightness;
-					seraph.rendererContext.vertices[v2Pos].color[2] = 0;
-
-					seraph.rendererContext.vertices[v3Pos].color[0] = 0;
-					seraph.rendererContext.vertices[v3Pos].color[1] = brightness;
-					seraph.rendererContext.vertices[v3Pos].color[2] = 0;
-
-				} if (abs(normal.x) > abs(normal.y) && abs(normal.x) > abs(normal.z)) {
-					seraph.rendererContext.vertices[v1Pos].color[0] = brightness;
-					seraph.rendererContext.vertices[v1Pos].color[1] = 0;
-					seraph.rendererContext.vertices[v1Pos].color[2] = 0;
-
-					seraph.rendererContext.vertices[v2Pos].color[0] = brightness;
-					seraph.rendererContext.vertices[v2Pos].color[1] = 0;
-					seraph.rendererContext.vertices[v2Pos].color[2] = 0;
-
-					seraph.rendererContext.vertices[v3Pos].color[0] = brightness;
-					seraph.rendererContext.vertices[v3Pos].color[1] = 0;
-					seraph.rendererContext.vertices[v3Pos].color[2] = 0;
-				}
-				seraph.rendererContext.vertices[v1Pos].color[0] = brightness;
-				seraph.rendererContext.vertices[v1Pos].color[1] = brightness;
-				seraph.rendererContext.vertices[v1Pos].color[2] = brightness;
-
-				seraph.rendererContext.vertices[v2Pos].color[0] = brightness;
-				seraph.rendererContext.vertices[v2Pos].color[1] = brightness;
-				seraph.rendererContext.vertices[v2Pos].color[2] = brightness;
-
-				seraph.rendererContext.vertices[v3Pos].color[0] = brightness;
-				seraph.rendererContext.vertices[v3Pos].color[1] = brightness;
-				seraph.rendererContext.vertices[v3Pos].color[2] = brightness;
 			}
-
-			lastX = newX;
-			lastY = newY;
 		}
+
+		if (!found) {
+			yWorldShift -= gravity * 1000 * timeDelta;
+		}
+
+		{
+			Timer(rotTimer, "Timer For Culling", timeTakenForRot);
+			//teapot.shiftNRot(xWorldShift + xDynamicShift, yWorldShift + yDynamicShift, zWorldShift + zDynamicShift, spinAlongY, spinAlongX);
+			floor.shiftNRot(xWorldShift, yWorldShift, zWorldShift, spinAlongY, spinAlongX);
+		}
+
+		seraph.rendererContext.indices.clear();
+		seraph.rendererContext.vertices.clear();
+
+		{
+			Timer(addTimer, "Timer For Culling", timeTakenForAddToVec);
+			//teapot.addToBufferNoIndex(seraph.rendererContext.vertices, seraph.rendererContext.indices);
+			floor.addToBufferNoIndex(seraph.rendererContext.vertices, seraph.rendererContext.indices);
+		}
+
+		lastX = newX;
+		lastY = newY;
+
+		//std::cout << "start" << std::endl;
+
 	}
 
-	std::cout << elapsedTime / frameCount << "time per frame";
 
-	//_ renContext.m_vertices[0].pos[0] = tempVarForVertex;
-	tempVarForVertex += shift * 0.001;
-	if (tempVarForVertex > 0.75) { shift *= -1; }
-	if (tempVarForVertex < -0.75) { shift *= -1; }
+		std::cout << elapsedTime / frameCount << "time per frame";
+
+		//_ renContext.m_vertices[0].pos[0] = tempVarForVertex;
+		tempVarForVertex += shift * 0.001;
+		if (tempVarForVertex > 0.75) { shift *= -1; }
+		if (tempVarForVertex < -0.75) { shift *= -1; }
 
 	Renderer::waitForDeviceIdle(seraph.rendererContext);
 
+	ImGui_ImplVulkan_Shutdown();
+	ImGui_ImplGlfw_Shutdown();
+	ImGui::DestroyContext();
+
+	//vkDestroyDescriptorPool(seraph.rendererContext.vk_device, seraph.rendererContext.imguiPool, nullptr);
+
 	return 0;
+
 }
 
-void clipVertices(std::vector<Vertex>& verts, std::vector<uint16_t>& indices, float scaleLeft, bool compareLessThan, float scaleRight, bool xUsed, bool flip) {
+void cullVertices(std::vector<Vertex>& verts, std::vector<uint16_t>& indices) {
+	
+	
+}
 
-	std::vector<Vertex> vecData;
-	std::vector<uint16_t> indexData;
+/*
+	clipVertices(seraph.rendererContext.vertices, seraph.rendererContext.indices, fovRadians * aspectRatio, true, -1.0, true, false); }
+	clipVertices(seraph.rendererContext.vertices, seraph.rendererContext.indices, fovRadians, true, -1.0, false, false); }
+	clipVertices(seraph.rendererContext.vertices, seraph.rendererContext.indices, fovRadians * aspectRatio, false, 1.0, true, true); }
+	clipVertices(seraph.rendererContext.vertices, seraph.rendererContext.indices, fovRadians, false, 1.0, false, true); }
+*/
 
-	int oobCount = 0; // out of bounds count
+
+
+void clipVerticesForZnearPlane(std::vector<Vertex>& verts, std::vector<uint16_t>& indices, std::vector<Vertex>& vertsDst, std::vector<uint16_t>& indicesDst) {
+	bool change = false;
+	return;
+	vertsDst.clear();
+	vertsDst.reserve(verts.size());
+	indicesDst.clear();
+	indicesDst.reserve(indices.size());
+	
+	int countIn = 0;
+	int countTot = 0;
+
 	// compare left x
-	for (int index = 0; index < indices.size(); index += 3) {
-		bool first = false, second = false, third = false;
-		
-		if (xUsed) {
-			if (compareLessThan) {
-				first = verts[indices[index]].pos.x * scaleLeft < scaleRight * verts[indices[index]].pos.z;
-				second = verts[indices[index + 1]].pos.x * scaleLeft < scaleRight * verts[indices[index + 1]].pos.z;
-				third = verts[indices[index + 2]].pos.x * scaleLeft < scaleRight * verts[indices[index + 2]].pos.z;
+	{
+		float Znear = seraph.rendererContext.Znear;
+
+		for (int index = 0; index < indices.size(); index += 3) {
+
+			int oobCount = 0;
+
+			bool first = false, second = false, third = false;
+
+			Vertex& p1 = verts[indices[index]];
+			Vertex& p2 = verts[indices[index + 1]];
+			Vertex& p3 = verts[indices[index + 2]];
+
+			Vec3& v1 = p1.pos;
+			Vec3& v2 = p2.pos;
+			Vec3& v3 = p3.pos;
+
+			{
+				if (p1.pos.z < Znear) {
+					first = true;
+					oobCount++;
+				}
+				if (p2.pos.z < Znear) {
+					second = true;
+					oobCount++;
+				}
+				if (p3.pos.z < Znear) {
+					third = true;
+					oobCount++;
+				}
+				countIn += oobCount;
+				countTot += 3;
 			}
-			else {
-				first = verts[indices[index]].pos.x * scaleLeft > scaleRight * verts[indices[index]].pos.z;
-				second = verts[indices[index + 1]].pos.x * scaleLeft > scaleRight * verts[indices[index + 1]].pos.z;
-				third = verts[indices[index + 2]].pos.x * scaleLeft > scaleRight * verts[indices[index + 2]].pos.z;
+			int size = vertsDst.size();
+
+			bool firstAndSecond = first&&second, secondAndThird = second&&third, thirdAndFirst=first&&third;
+
+			{
+				switch (oobCount) {
+				case 0:
+
+					vertsDst.push_back(p1);
+					vertsDst.push_back(p2);
+					vertsDst.push_back(p3);
+					indicesDst.push_back(size);
+					indicesDst.push_back(size + 1);
+					indicesDst.push_back(size + 2);
+					break;
+				case 1:
+					change = true;
+					if (first) {
+						Vec3 Vd1to2 = v2 - v1;
+						Vec3 Vd1to3 = v3 - v1;
+
+						float distance = (Znear - v1.z);
+
+						Vec3 poi1n2 = v1 + (distance / (Vd1to2.z)) * Vd1to2;
+						Vec3 poi1n3 = v1 + (distance / (Vd1to3.z)) * Vd1to3;
+
+						Vertex V4 = p1;
+						Vertex V5 = p1;						
+
+						V4.pos = poi1n2;
+						V5.pos = poi1n3;
+						
+						vertsDst.push_back(V4);
+						vertsDst.push_back(V5);
+						vertsDst.push_back(verts[indices[index + 1]]);
+						vertsDst.push_back(verts[indices[index + 2]]);
+						indicesDst.push_back(size);
+						indicesDst.push_back(size + 2);
+						indicesDst.push_back(size + 3);
+						indicesDst.push_back(size);
+						indicesDst.push_back(size + 3);
+						indicesDst.push_back(size + 1);
+
+					}
+					else if (second) {
+
+						Vec3 Vd2to1 = v1 - v2;
+						Vec3 Vd2to3 = v3 - v2;
+
+						float distance = (Znear - v2.z);
+
+						Vec3 poi2n1 = v2 + (distance / (Vd2to1.z)) * Vd2to1;
+						Vec3 poi2n3 = v2 + (distance / (Vd2to3.z)) * Vd2to3;
+
+						Vertex V4 = p2;
+						Vertex V5 = p2;
+
+						V4.pos = poi2n1;
+						V5.pos = poi2n3;
+
+						vertsDst.push_back(verts[indices[index]]);
+						vertsDst.push_back(V4);
+						vertsDst.push_back(V5);
+						vertsDst.push_back(verts[indices[index + 2]]);
+						indicesDst.push_back(size);
+						indicesDst.push_back(size + 1);
+						indicesDst.push_back(size + 2);
+						indicesDst.push_back(size);
+						indicesDst.push_back(size + 2);
+						indicesDst.push_back(size + 3);
+					}
+					else if (third) {
+						Vec3 Vd3to1 = v1 - v3;
+						Vec3 Vd3to2 = v2 - v3;
+
+						float distance = (Znear - v3.z);
+
+						Vec3 poi3n1 = v3 + (distance / (Vd3to1.z)) * Vd3to1;
+						Vec3 poi3n2 = v3 + (distance / (Vd3to2.z)) * Vd3to2;
+
+						p3.color[1] = 0;
+						Vertex V4 = p3;
+						Vertex V5 = p3;
+						p3.color[0] = 0;
+
+						V4.pos = poi3n1;
+						V5.pos = poi3n2;
+
+						vertsDst.push_back(verts[indices[index]]);
+						vertsDst.push_back(verts[indices[index + 1]]);
+						vertsDst.push_back(V4);
+						vertsDst.push_back(V5);
+						indicesDst.push_back(size);
+						indicesDst.push_back(size + 1);
+						indicesDst.push_back(size + 3);
+						indicesDst.push_back(size);
+						indicesDst.push_back(size + 3);
+						indicesDst.push_back(size + 2);
+						
+					}
+					break;
+				case 2:
+					change = true;
+					if (firstAndSecond) {
+
+						Vec3 Vd3to1 = v1 - v3;
+						Vec3 Vd3to2 = v2 - v3;
+
+						float distance = (Znear - v3.z);
+
+						Vec3 poi3n1 = v3 + (distance / (Vd3to1.z)) * Vd3to1;
+						Vec3 poi3n2 = v3 + (distance / (Vd3to2.z)) * Vd3to2;
+
+						Vertex V4 = p3;
+						Vertex V5 = p3;
+
+						V4.pos = poi3n1;
+						V5.pos = poi3n2;
+
+						vertsDst.push_back(V4);
+						vertsDst.push_back(V5);
+						vertsDst.push_back(verts[indices[index + 2]]);
+						indicesDst.push_back(size);
+						indicesDst.push_back(size + 1);
+						indicesDst.push_back(size + 2);
+
+					}
+					else if (thirdAndFirst) {
+						Vec3 Vd2to1 = v1 - v2;
+						Vec3 Vd2to3 = v3 - v2;
+
+						float distance = (Znear - v2.z);
+
+						Vec3 poi2n1 = v2 + distance / (Vd2to1.z) * Vd2to1;
+						Vec3 poi2n3 = v2 + distance / (Vd2to3.z) * Vd2to3;
+
+						Vertex V4 = p2;
+						Vertex V5 = p2;
+
+						V4.pos = poi2n1;
+						V5.pos = poi2n3;
+
+						vertsDst.push_back(V4);
+						vertsDst.push_back(verts[indices[index + 1]]);
+						vertsDst.push_back(V5);
+						indicesDst.push_back(size);
+						indicesDst.push_back(size + 1);
+						indicesDst.push_back(size + 2);
+					}
+					else if (secondAndThird) {
+						Vec3 Vd1to2 = v2 - v1;
+						Vec3 Vd1to3 = v3 - v1;
+
+						float distance = (Znear - v1.z);
+
+						Vec3 poi1n2 = v1 + (distance / (Vd1to2.z)) * Vd1to2;
+						Vec3 poi1n3 = v1 + (distance / (Vd1to3.z)) * Vd1to3;
+
+						Vertex V4 = p1;
+						Vertex V5 = p1;
+
+						V4.pos = poi1n2;
+						V5.pos = poi1n3;
+
+						vertsDst.push_back(verts[indices[index]]);
+						vertsDst.push_back(V4);
+						vertsDst.push_back(V5);
+						indicesDst.push_back(size);
+						indicesDst.push_back(size + 1);
+						indicesDst.push_back(size + 2);
+					}
+				case 3:
+					change = true;
+					break;
+				default:
+					break;
+				}
 			}
-		} else {
-			if (compareLessThan) {
-				first = verts[indices[index]].pos.y * scaleLeft < scaleRight * verts[indices[index]].pos.z;
-				second = verts[indices[index + 1]].pos.y * scaleLeft < scaleRight * verts[indices[index + 1]].pos.z;
-				third = verts[indices[index + 2]].pos.y * scaleLeft < scaleRight * verts[indices[index + 2]].pos.z;
-			}
-			else {
-				first = verts[indices[index]].pos.y * scaleLeft > scaleRight * verts[indices[index]].pos.z;
-				second = verts[indices[index + 1]].pos.y * scaleLeft > scaleRight * verts[indices[index + 1]].pos.z;
-				third = verts[indices[index + 2]].pos.y * scaleLeft > scaleRight * verts[indices[index + 2]].pos.z;
-			}
-		}
-
-		oobCount = 0;
-
-		if (first) {
-			oobCount++;
-		}
-		if (second) {
-			oobCount++;
-		}
-		if (third) {
-			oobCount++;
-		}
-
-		int size = vecData.size();
-
-		//std::cout << oobCount << " " << first << second << third <<  "\r";
-
-		Vertex p1 = verts[indices[index]];
-		Vec3 v1 = verts[indices[index]].pos;
-		Vertex p2 = verts[indices[index + 1]];
-		Vec3 v2 = verts[indices[index + 1]].pos;
-		Vertex p3 = verts[indices[index + 2]];
-		Vec3 v3 = verts[indices[index + 2]].pos;
-
-		Vec3 normal;
-		if (!flip) {
-			if (xUsed) {
-				normal = { scaleLeft, 0, 1 };
-			}
-			else {
-				normal = { 0, scaleLeft, 1 };
-			}
-		} else {
-			if (xUsed) {
-				normal = { -scaleLeft, 0, 1 };
-			}
-			else {
-				normal = { 0, -scaleLeft, 1 };
-			}
-		}
-
-		switch (oobCount) {
-		case 0:
-			vecData.push_back(p1);
-			vecData.push_back(p2);
-			vecData.push_back(p3);
-			indexData.push_back(size);
-			indexData.push_back(size + 1);
-			indexData.push_back(size + 2);
-			break;
-		case 1:
-			if (first) {
-				Vec3 V1to2 = v2 - v1;
-				Vec3 V1to3 = v3 - v1;
-
-				float dot1to2 = Vec3::dot(V1to2, normal);
-				float dot1to3 = Vec3::dot(V1to3, normal);
-
-				Vec3 w = v1 - Vec3{ 0, 0, 0 };
-				float fac1to2 = -Vec3::dot(normal, w) / dot1to2;
-				float fac1to3 = -Vec3::dot(normal, w) / dot1to3;
-
-				V1to2 = fac1to2 * V1to2;
-				V1to3 = fac1to3 * V1to3;
-
-				Vec3 poi1n2 = v1 + V1to2;
-				Vec3 poi1n3 = v1 + V1to3;
-
-				Vertex V4 = p1;
-				Vertex V5 = p1;
-
-				V4.pos = poi1n2;
-				V5.pos = poi1n3;
-
-				vecData.push_back(V4);
-				vecData.push_back(V5);
-				vecData.push_back(verts[ indices[index + 1]]);
-				vecData.push_back(verts[ indices[index + 2]]);
-				indexData.push_back(size);
-				indexData.push_back(size + 2);
-				indexData.push_back(size + 3);
-				indexData.push_back(size);
-				indexData.push_back(size + 3);
-				indexData.push_back(size + 1);
-			}
-			else if (second) {
-				Vec3 V2to1 = v1 - v2;
-				Vec3 V2to3 = v3 - v2;
-
-				float dot2to1 = Vec3::dot(V2to1, normal);
-				float dot2to3 = Vec3::dot(V2to3, normal);
-
-				Vec3 w = v2 - Vec3{ 0, 0, 0 };
-				float fac2to1 = -Vec3::dot(normal, w) / dot2to1;
-				float fac2to3 = -Vec3::dot(normal, w) / dot2to3;
-
-				V2to1 = fac2to1 * V2to1;
-				V2to3 = fac2to3 * V2to3;
-
-				Vec3 poi2n1 = v2 + V2to1;
-				Vec3 poi2n3 = v2 + V2to3;
-
-				Vertex V4 = p2;
-				Vertex V5 = p2;
-
-				V4.pos = poi2n1;
-				V5.pos = poi2n3;
-
-				vecData.push_back(verts[indices[index]]);
-				vecData.push_back(V4);
-				vecData.push_back(V5);
-				vecData.push_back(verts[indices[index + 2]]);
-				indexData.push_back(size);
-				indexData.push_back(size + 1);
-				indexData.push_back(size + 2);
-				indexData.push_back(size);
-				indexData.push_back(size + 2);
-				indexData.push_back(size + 3);
-			}
-			else if (third) {
-
-				Vec3 V3to1 = v1 - v3;
-				Vec3 V3to2 = v2 - v3;
-
-				float dot3to1 = Vec3::dot(V3to1, normal);
-				float dot3to2 = Vec3::dot(V3to2, normal);
-
-				Vec3 w = v3 - Vec3{ 0, 0, 0 };
-				float fac3to1 = -Vec3::dot(normal, w) / dot3to1;
-				float fac3to2 = -Vec3::dot(normal, w) / dot3to2;
-
-				V3to1 = fac3to1 * V3to1;
-				V3to2 = fac3to2 * V3to2;
-
-				Vec3 poi3n1 = v3 + V3to1;
-				Vec3 poi3n2 = v3 + V3to2;
-
-				Vertex V4 = p3;
-				Vertex V5 = p3;
-
-				V4.pos = poi3n1;
-				V5.pos = poi3n2;
-
-				vecData.push_back(verts[indices[index]]);
-				vecData.push_back(verts[indices[index + 1]]);
-				vecData.push_back(V4);
-				vecData.push_back(V5);
-				indexData.push_back(size);
-				indexData.push_back(size + 1);
-				indexData.push_back(size + 3);
-				indexData.push_back(size);
-				indexData.push_back(size + 3);
-				indexData.push_back(size + 2);
-			}
-			break;
-		case 2:
-			if (first && second) {
-				Vec3 V3to1 = v1 - v3;
-				Vec3 V3to2 = v2 - v3;
-
-				float dot3to1 = Vec3::dot(V3to1, normal);
-				float dot3to2 = Vec3::dot(V3to2, normal);
-
-				Vec3 w = v3 - Vec3{ 0, 0, 0 };
-				float fac3to1 = -Vec3::dot(normal, w) / dot3to1;
-				float fac3to2 = -Vec3::dot(normal, w) / dot3to2;
-
-				V3to1 = fac3to1 * V3to1;
-				V3to2 = fac3to2 * V3to2;
-
-				Vec3 poi3n1 = v3 + V3to1;
-				Vec3 poi3n2 = v3 + V3to2;
-
-				Vertex V4=p3;
-				Vertex V5=p3;
-
-				V4.pos = poi3n1;
-				V5.pos = poi3n2;
-
-				vecData.push_back(V4);
-				vecData.push_back(V5);
-				vecData.push_back(verts[indices[index + 2]]);
-				indexData.push_back(size);
-				indexData.push_back(size + 1);
-				indexData.push_back(size + 2);
-
-			}
-			else if (first && third) {
-				Vec3 V2to1 = v1 - v2;
-				Vec3 V2to3 = v3 - v2;
-
-				float dot2to1 = Vec3::dot(V2to1, normal);
-				float dot2to3 = Vec3::dot(V2to3, normal);
-
-				Vec3 w = v2 - Vec3{ 0, 0, 0 };
-				float fac2to1 = -Vec3::dot(normal, w) / dot2to1;
-				float fac2to3 = -Vec3::dot(normal, w) / dot2to3;
-
-				V2to1 = fac2to1 * V2to1;
-				V2to3 = fac2to3 * V2to3;
-
-				Vec3 poi2n1 = v2 + V2to1;
-				Vec3 poi2n3 = v2 + V2to3;
-
-				Vertex V4 = p2;
-				Vertex V5 = p2;
-
-				V4.pos = poi2n1;
-				V5.pos = poi2n3;
-
-				vecData.push_back(V4);
-				vecData.push_back(verts[indices[index + 1]]);
-				vecData.push_back(V5);
-				indexData.push_back(size);
-				indexData.push_back(size + 1);
-				indexData.push_back(size + 2);
-			}
-			else if (second && third) {
-				Vec3 V1to2 = v2 - v1;
-				Vec3 V1to3 = v3 - v1;
-
-				float dot1to2 = Vec3::dot(V1to2, normal);
-				float dot1to3 = Vec3::dot(V1to3, normal);
-
-				Vec3 w = v1 - Vec3{ 0, 0, 0 };
-				float fac1to2 = -Vec3::dot(normal, w) / dot1to2;
-				float fac1to3 = -Vec3::dot(normal, w) / dot1to3;
-
-				V1to2 = fac1to2 * V1to2;
-				V1to3 = fac1to3 * V1to3;
-
-				Vec3 poi1n2 = v1 + V1to2;
-				Vec3 poi1n3 = v1 + V1to3;
-
-				Vertex V4 = p1;
-				Vertex V5 = p1;
-
-				V4.pos = poi1n2;
-				V5.pos = poi1n3;
-
-				vecData.push_back(verts[indices[index]]);
-				vecData.push_back(V4);
-				vecData.push_back(V5);
-				indexData.push_back(size);
-				indexData.push_back(size + 1);
-				indexData.push_back(size + 2);
-			}
-		case 3:
-			break;
-		default:
-			break;
 		}
 	}
 
-	 verts.clear();
-	 indices.clear();
+	seraph.rendererContext.vertices = vertsDst;
+	seraph.rendererContext.indices = indicesDst;
 
-	 verts = std::move(vecData);
-	 indices = std::move(indexData);
+	//std::cout << "In: " << countIn << "\t/" << countTot << "\t\n";
+
 }

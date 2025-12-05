@@ -21,7 +21,7 @@ struct Vec3 {
 		}
 	}
 
-	Vec3 operator+=(const Vec3& rhs) {
+	Vec3& operator+=(const Vec3& rhs) {
 		x += rhs.x;
 		y += rhs.y;
 		z += rhs.z;
@@ -36,7 +36,9 @@ struct Vec3 {
 
 	Vec3 operator-(const Vec3& rhs) {
 		Vec3 temp = -rhs;
-		return *this + temp;
+		Vec3 tempThis = { x, y, z };
+		tempThis += temp;
+		return tempThis;
 	}
 
 	Vec3 operator-() const {
@@ -54,7 +56,7 @@ struct Vec3 {
 	}
 
 	float abs() const {
-		return sqrtf(x * x + y * y + z * z);
+		return sqrt(x * x + y * y + z * z);
 	}
 
 };
@@ -63,9 +65,60 @@ Vec3 operator*(double scale, Vec3& rhs);
 Vec3 operator/(Vec3& lhs, double scale);
 Vec3& operator/=(Vec3& lhs, double scale);
 
+struct Vec4_UByte {
+	uint8_t x = 0, y = 0, z = 0, a= 0;
+
+	uint8_t& operator[](int index) {
+
+		switch (index) {
+		case 0:
+			return x;
+		case 1:
+			return y;
+		case 2:
+			return z;
+		case 3:
+			return a;
+		default:
+			throwError("Tried to access out of vector length", logLevelError);
+		}
+	}
+
+	Vec4_UByte& operator+=(const Vec4_UByte& rhs) {
+		x += rhs.x;
+		y += rhs.y;
+		z += rhs.z;
+		a += rhs.a;
+		return *this;
+	}
+
+	Vec4_UByte operator+(const Vec4_UByte& rhs) {
+		Vec4_UByte temp = { x, y, z, a };
+		temp += rhs;
+		return temp;
+	}
+
+	Vec4_UByte& operator-(const Vec4_UByte& rhs) {
+		Vec4_UByte temp = -rhs;
+		*this += temp;
+		return *this;
+	}
+
+	Vec4_UByte operator-() const {
+		Vec4_UByte temp = { -x, -y, -z };
+		return temp;
+	}
+};
+
+Vec4_UByte operator*(double scale, Vec4_UByte& rhs);
+Vec4_UByte operator/(Vec4_UByte& lhs, double scale);
+Vec4_UByte& operator/=(Vec4_UByte& lhs, double scale);
+
+
 struct Vertex {
 	Vec3 pos;
-	float color[4];
+	Vec3 normal;
+	Vec4_UByte color;
 
 	static VkVertexInputBindingDescription getBindingDescription() {
 		VkVertexInputBindingDescription bindingDescription{};
@@ -76,8 +129,8 @@ struct Vertex {
 		return bindingDescription;
 	}
 
-	static std::array<VkVertexInputAttributeDescription, 2> getAttributeDescriptions() {
-		std::array<VkVertexInputAttributeDescription, 2> attributeDescriptions{};
+	static std::array<VkVertexInputAttributeDescription, 3> getAttributeDescriptions() {
+		std::array<VkVertexInputAttributeDescription, 3> attributeDescriptions{};
 
 		attributeDescriptions[0].binding = 0;
 		attributeDescriptions[0].location = 0;
@@ -86,8 +139,13 @@ struct Vertex {
 
 		attributeDescriptions[1].binding = 0;
 		attributeDescriptions[1].location = 1;
-		attributeDescriptions[1].format = VK_FORMAT_R32G32B32A32_SFLOAT;
-		attributeDescriptions[1].offset = offsetof(Vertex, color);
+		attributeDescriptions[1].format = VK_FORMAT_R32G32B32_SFLOAT;
+		attributeDescriptions[1].offset = offsetof(Vertex, normal);
+
+		attributeDescriptions[2].binding = 0;
+		attributeDescriptions[2].location = 2;
+		attributeDescriptions[2].format = VK_FORMAT_R32_UINT;
+		attributeDescriptions[2].offset = offsetof(Vertex, color);
 
 		return attributeDescriptions;
 	}

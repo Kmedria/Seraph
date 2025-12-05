@@ -1,26 +1,24 @@
 #version 450
 
-
 layout(binding = 0) uniform UniformBufferObject {
     mat4 proj;
 } ubo;
 
 layout(location = 0) in vec3 inPosition;
-layout(location = 1) in vec4 inColor;
+layout(location = 1) in vec3 normal;
+layout(location = 2) in uint inColor;
 
 layout(location = 0) out vec4 fragColor;
 
 void main() {
     gl_Position = vec4(inPosition, 1.0f) * ubo.proj;
 
-    if (gl_Position[3] != 0) {
-        gl_Position[0] = gl_Position[0] / gl_Position[3];
-        gl_Position[1] = gl_Position[1] / gl_Position[3];
-        gl_Position[2] = gl_Position[2] / gl_Position[3];
-        gl_Position[3] = gl_Position[3] / gl_Position[3];
-    }
+    float mag = min(max(length(inPosition), 0.1), 100);
 
-    float temp = (gl_Position[0]*0 + gl_Position[1]*0 + gl_Position[2]*1) / (gl_Position[0]*gl_Position[0] + gl_Position[1]*gl_Position[1] + gl_Position[2]*gl_Position[2]);
+    float scale = max(dot(normal, vec3(0.0f, -1.0f, 0.0f)), 0.01)*0.8 + max(0.2 / (mag*mag), 0.2) + 0.01;
 
-    fragColor = inColor;
+    fragColor.r = scale * float((inColor >> 24) & 0xFF) / 255.0;
+    fragColor.g = scale * float((inColor >> 16) & 0xFF) / 255.0;
+    fragColor.b = scale * float((inColor >> 8) & 0xFF) / 255.0;
+    fragColor.a = scale * float(inColor & 0xFF) / 255.0;
 }

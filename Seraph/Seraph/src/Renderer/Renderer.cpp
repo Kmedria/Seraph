@@ -20,6 +20,27 @@ Vec3& operator/=(Vec3& lhs, double scale) {
     return lhs;
 }
 
+Vec4_UByte operator/(Vec4_UByte& lhs, double scale);
+Vec4_UByte& operator/=(Vec4_UByte& lhs, double scale);
+
+Vec4_UByte operator*(double scale, Vec4_UByte& rhs) {
+    Vec4_UByte temp = { scale * rhs.x, scale * rhs.y, scale * rhs.z, scale * rhs.a };
+    return temp;
+}
+
+Vec4_UByte operator/(Vec4_UByte& lhs, double scale) {
+    Vec4_UByte temp = { lhs.x / scale, lhs.y / scale, lhs.z / scale, lhs.a / scale };
+    return temp;
+}
+
+Vec4_UByte& operator/=(Vec4_UByte& lhs, double scale) {
+    lhs.x /= scale;
+    lhs.y /= scale;
+    lhs.z /= scale;
+    lhs.a /= scale;
+    return lhs;
+}
+
 Renderer::Context::Context() {
     windowName = "Seraph-Core";
     windowWidth = 960;
@@ -125,7 +146,7 @@ void initWindow(Renderer::Context& renderer, const char* windowName, int width, 
     glfwInit();
 
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
-    //glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
+    glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
 
     renderer.window = glfwCreateWindow(width, height, windowName, nullptr, nullptr);
     glfwSetWindowUserPointer(renderer.window, &renderer);
@@ -281,12 +302,16 @@ bool isDeviceSuitable(Renderer::Context& renderer, VkPhysicalDevice device) {
     VkPhysicalDeviceFeatures supportedFeatures;
     vkGetPhysicalDeviceFeatures(device, &supportedFeatures);
 
-    return indices.isComplete() && extensionsSupported && swapChainAdequate && supportedFeatures.samplerAnisotropy;
+    return indices.isComplete() && extensionsSupported && swapChainAdequate && supportedFeatures.samplerAnisotropy && supportedFeatures.shaderClipDistance && supportedFeatures.depthClamp;
 }
 
 VkSurfaceFormatKHR chooseSwapSurfaceFormat(const std::vector<VkSurfaceFormatKHR>& availableFormats) {
+    
+    const VkFormat requestSurfaceImageFormat[] = { VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_B8G8R8_UNORM, VK_FORMAT_R8G8B8_UNORM };
+    const VkColorSpaceKHR requestSurfaceColorSpace = VK_COLORSPACE_SRGB_NONLINEAR_KHR;
+    
     for (const auto& availableFormat : availableFormats) {
-        if (availableFormat.format == VK_FORMAT_B8G8R8A8_SRGB && availableFormat.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) {
+        if (availableFormat.format == VK_FORMAT_B8G8R8A8_UNORM && availableFormat.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) {
             return availableFormat;
         }
     }
@@ -402,6 +427,8 @@ void createLogicalDevice(Renderer::Context& renderer) {
     std::vector<VkDeviceQueueCreateInfo> queueCreateInfos{};
     std::set<uint32_t> uniqueQueueFamilies = { indices.graphicsFamily.value(), indices.presentFamily.value() };
 
+    renderer.graphicsQueueFamilyCount = indices.graphicsFamily.value();
+
     float queuePriority = 1.0f;
 
     for (uint32_t queueFamily : uniqueQueueFamilies) {
@@ -415,7 +442,7 @@ void createLogicalDevice(Renderer::Context& renderer) {
 
     VkPhysicalDeviceFeatures deviceFeatures{}; // not neccessaary right now, but will be used in advanced devices.
     deviceFeatures.samplerAnisotropy = VK_TRUE;
-    
+
     VkPhysicalDeviceFeatures supportedFeatures;
     vkGetPhysicalDeviceFeatures(renderer.vk_physicalDevice, &supportedFeatures);
 
@@ -882,7 +909,7 @@ void updateVertexBuffer(Renderer::Context& renderer) {
     vkMapMemory(renderer.vk_device, stagingBufferMemory, 0, bufferSize, 0, &data);
     memcpy(data, renderer.vertices.data(), (size_t)bufferSize);
     vkUnmapMemory(renderer.vk_device, stagingBufferMemory);
-    
+
     vkQueueWaitIdle(renderer.vk_graphicsQueue);
     vkDestroyBuffer(renderer.vk_device, renderer.vk_vertexBuffer, nullptr);
     vkFreeMemory(renderer.vk_device, renderer.vk_vertexBufferMemory, nullptr);
@@ -971,15 +998,28 @@ void createUniformBuffers(Renderer::Context& renderer) {
 }
 
 void createDescriptorPool(Renderer::Context& renderer) {
-    VkDescriptorPoolSize poolSize{};
-    poolSize.type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-    poolSize.descriptorCount = static_cast<uint32_t>(MAX_FRAMES_IN_FLIGHT);
+    
+    VkDescriptorPoolSize poolSizes[] =
+    {
+        { VK_DESCRIPTOR_TYPE_SAMPLER, 1000 },
+        { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1000 },
+        { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1000 },
+        { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1000 },
+        { VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER, 1000 },
+        { VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER, 1000 },
+        { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1000 },
+        { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1000 },
+        { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1000 },
+        { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC, 1000 },
+        { VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT, 1000 }
+    };
 
-    VkDescriptorPoolCreateInfo poolInfo{};
+    VkDescriptorPoolCreateInfo poolInfo = {};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-    poolInfo.poolSizeCount = 1;
-    poolInfo.pPoolSizes = &poolSize;
-    poolInfo.maxSets = static_cast<uint32_t>(MAX_FRAMES_IN_FLIGHT);
+    poolInfo.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
+    poolInfo.maxSets = 1000 * IM_ARRAYSIZE(poolSizes);
+    poolInfo.poolSizeCount = (uint32_t)IM_ARRAYSIZE(poolSizes);
+    poolInfo.pPoolSizes = poolSizes;
 
     if (vkCreateDescriptorPool(renderer.vk_device, &poolInfo, nullptr, &renderer.vk_descriptorPool) != VK_SUCCESS) {
         throwError("failed to create descriptor pool!", logLevelCritical);
@@ -1019,7 +1059,6 @@ void createDescriptorSets(Renderer::Context& renderer) {
 
         vkUpdateDescriptorSets(renderer.vk_device, 1, &descriptorWrite, 0, nullptr);
     }
-
 }
 
 void createDescriptorSetLayout(Renderer::Context& renderer) {
@@ -1083,7 +1122,7 @@ void createGraphicsPipeline(Renderer::Context& renderer) {
     viewport.y = 0.0f;
     viewport.width = (float)renderer.vk_swapChainExtent.width;
     viewport.height = (float)renderer.vk_swapChainExtent.height;
-    viewport.minDepth = 0.0f;
+    viewport.minDepth = 0.010f;
     viewport.maxDepth = 1.0f;
 
     VkRect2D scissor{};
@@ -1109,13 +1148,13 @@ void createGraphicsPipeline(Renderer::Context& renderer) {
     // Rasterizer next.
     VkPipelineRasterizationStateCreateInfo rasterizer{};
     rasterizer.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-    rasterizer.depthClampEnable = VK_TRUE;
+    rasterizer.depthClampEnable = VK_FALSE;
     rasterizer.rasterizerDiscardEnable = VK_FALSE;
     rasterizer.polygonMode = VK_POLYGON_MODE_FILL;  // Draw types
     rasterizer.lineWidth = 1;
     rasterizer.cullMode = VK_CULL_MODE_BACK_BIT;
     rasterizer.frontFace = VK_FRONT_FACE_CLOCKWISE;
-    
+
     rasterizer.depthBiasEnable = VK_FALSE;
     rasterizer.depthBiasConstantFactor = 0.0f; // Optional
     rasterizer.depthBiasClamp = 0.0f; // Optional
@@ -1132,7 +1171,7 @@ void createGraphicsPipeline(Renderer::Context& renderer) {
 
     VkPipelineColorBlendAttachmentState colorBlendAttachment{};
     colorBlendAttachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
-    colorBlendAttachment.blendEnable = VK_FALSE;
+    colorBlendAttachment.blendEnable = VK_TRUE;
     colorBlendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_ONE; // Optional
     colorBlendAttachment.dstColorBlendFactor = VK_BLEND_FACTOR_ZERO; // Optional
     colorBlendAttachment.colorBlendOp = VK_BLEND_OP_ADD; // Optional
@@ -1169,7 +1208,7 @@ void createGraphicsPipeline(Renderer::Context& renderer) {
 
     if (vkCreatePipelineLayout(renderer.vk_device, &pipelineLayoutInfo, nullptr, &renderer.vk_pipelineLayout) != VK_SUCCESS) {
         throwError("failed to create pipeline layout!", logLevelError);
-    } 
+    }
 
     VkGraphicsPipelineCreateInfo pipelineInfo{};
     pipelineInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
@@ -1203,7 +1242,7 @@ void createFramebuffers(Renderer::Context& renderer) {
     renderer.vk_swapChainFramebuffers.resize(renderer.vk_swapChainImageViews.size());
 
     for (size_t i = 0; i < renderer.vk_swapChainImageViews.size(); i++) {
-        
+
         std::array<VkImageView, 2> attachments = { renderer.vk_swapChainImageViews[i], renderer.vk_depthImageView };
 
         VkFramebufferCreateInfo framebufferInfo{};
@@ -1234,7 +1273,7 @@ void createCommandPool(Renderer::Context& renderer) {
     }
 }
 
-void recordCommandBuffer(Renderer::Context& renderer, VkCommandBuffer commandBuffer, uint32_t imageIndex) {
+void recordCommandBuffer(Renderer::Context& renderer, VkCommandBuffer commandBuffer, uint32_t imageIndex, ImDrawData* drawData) {
     VkCommandBufferBeginInfo beginInfo{};
     beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     beginInfo.flags = 0; // Optional
@@ -1252,15 +1291,22 @@ void recordCommandBuffer(Renderer::Context& renderer, VkCommandBuffer commandBuf
     renderPassInfo.renderArea.extent = renderer.vk_swapChainExtent;
 
     std::array<VkClearValue, 2> clearValues{};
-    clearValues[0].color = { {0.0f, 0.0f, 0.0f, 1.0f} };
+    clearValues[0].color = { {0.0f, 0.0f, 0.0f, 0.0f} };
     clearValues[1].depthStencil = { 1.0f, 0 };
 
     renderPassInfo.clearValueCount = static_cast<uint32_t>(clearValues.size());
     renderPassInfo.pClearValues = clearValues.data();
 
     vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
+
+    //VkCommandBuffer anotherCommandBuffer = beginSingleTimeCommands(renderer);
+    //ImGui_ImplVulkan_RenderDrawData(drawData, commandBuffer);
+    //endSingleTimeCommands(renderer, anotherCommandBuffer);
+
+    //vkCmdSetDepthClampEnableEXT(commandBuffer, VK_TRUE);
+
     vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer.vk_graphicsPipeline);
-    
+
     VkBuffer vertexBuffers[] = { renderer.vk_vertexBuffer };
     VkDeviceSize offsets[] = { 0 };
     vkCmdBindVertexBuffers(commandBuffer, 0, 1, vertexBuffers, offsets);
@@ -1283,11 +1329,15 @@ void recordCommandBuffer(Renderer::Context& renderer, VkCommandBuffer commandBuf
     vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer.vk_pipelineLayout, 0, 1, &renderer.vk_descriptorSets[currentFrame], 0, nullptr);
     vkCmdDrawIndexed(commandBuffer, static_cast<uint32_t>(renderer.indices.size()), 1, 0, 0, 0);
     // draw cmd, buffer // index count // instance count// first index // vertex offset // first Instance
+    
+    ImGui_ImplVulkan_RenderDrawData(drawData, commandBuffer);
 
     vkCmdEndRenderPass(commandBuffer);
+
     if (vkEndCommandBuffer(commandBuffer) != VK_SUCCESS) {
         throwError("failed to record command buffer!", logLevelError);
     }
+
 }
 
 void createCommandBuffer(Renderer::Context& renderer) {
@@ -1298,7 +1348,7 @@ void createCommandBuffer(Renderer::Context& renderer) {
     allocInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
     allocInfo.commandPool = renderer.vk_commandPool;
     allocInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-    allocInfo.commandBufferCount = (uint32_t) renderer.vk_commandBuffers.size();
+    allocInfo.commandBufferCount = (uint32_t)renderer.vk_commandBuffers.size();
 
     if (vkAllocateCommandBuffers(renderer.vk_device, &allocInfo, renderer.vk_commandBuffers.data()) != VK_SUCCESS) {
         throwError("failed to allocate command buffers!", logLevelError);
@@ -1320,7 +1370,7 @@ static std::vector<char> readFile(const std::string& filename) {
 
     return buffer;
 
-}   
+}
 
 SwapChainSupportDetails querySwapChainSupport(Renderer::Context& renderer, VkPhysicalDevice device) {
     SwapChainSupportDetails details;
@@ -1421,7 +1471,10 @@ void createSyncObjects(Renderer::Context& renderer) {
     }
 }
 
-void Renderer::runFrame(Renderer::Context& renderer) {
+#include <thread> // Required for std::this_thread::sleep_for
+#include <chrono> // Required for std::chrono::seconds
+
+void Renderer::runFrame(Renderer::Context& renderer, ImDrawData* drawData) {
 
     vkWaitForFences(renderer.vk_device, 1, &renderer.vk_inFlightFences[currentFrame], VK_TRUE, UINT64_MAX);
 
@@ -1438,27 +1491,30 @@ void Renderer::runFrame(Renderer::Context& renderer) {
 
     vkResetFences(renderer.vk_device, 1, &renderer.vk_inFlightFences[currentFrame]);
     vkResetCommandBuffer(renderer.vk_commandBuffers[currentFrame], 0);
-    recordCommandBuffer(renderer, renderer.vk_commandBuffers[currentFrame], imageIndex);
+
+    VkImage tempImg = renderer.vk_swapChainImages[imageIndex];
+
+    recordCommandBuffer(renderer, renderer.vk_commandBuffers[currentFrame], imageIndex, drawData);
 
     Renderer::Context::UniformBufferObject ubo{};
 
-    float aspectRatio = (renderer.windowHeight + 0.0f)/ renderer.windowWidth;
+    float aspectRatio = (renderer.windowHeight + 0.0f) / renderer.windowWidth;
     float fovRadians = 1.0f / tanf(renderer.theta * 0.5f / 180.0f * pi);
 
     glm::mat4 proj = {
-        aspectRatio * fovRadians,          0,                                                0,                                                                    0, 
+        aspectRatio * fovRadians,          0,                                                0,                                                                    0,
                                0, fovRadians,                                                0,                                                                    0,
-                               0,          0, renderer.Zfar / (renderer.Zfar - renderer.Znear), (-renderer.Zfar * renderer.Znear) / (renderer.Zfar - renderer.Znear), 
-                               0,          0,                                                1,                                                                    0};
+                               0,          0, renderer.Zfar / (renderer.Zfar - renderer.Znear), (-renderer.Zfar * renderer.Znear) / (renderer.Zfar - renderer.Znear),
+                               0,          0,                                                1,                                                                    0 };
 
     ubo.proj = proj;
 
     memcpy(renderer.vk_uniformBuffersMapped[currentFrame], &ubo, sizeof(ubo));
-
+        
     VkSubmitInfo submitInfo{};
     submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
 
-    VkSemaphore waitSemaphores[] = { renderer.vk_imageAvailableSemaphores[currentFrame]};
+    VkSemaphore waitSemaphores[] = { renderer.vk_imageAvailableSemaphores[currentFrame] };
     VkPipelineStageFlags waitStages[] = { VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT };
     submitInfo.waitSemaphoreCount = 1;
     submitInfo.pWaitSemaphores = waitSemaphores;
@@ -1497,12 +1553,6 @@ void Renderer::runFrame(Renderer::Context& renderer) {
     }
 
     currentFrame = (currentFrame + 1) % MAX_FRAMES_IN_FLIGHT;
-
-
-    if (renderer.vertices.size() > 0 && renderer.indices.size() > 0) {
-        updateVertexBuffer(renderer);
-        updateIndexBuffer(renderer);
-    }
 }
 
 void Renderer::updateBuffer(Context& renderer) {
