@@ -19,7 +19,7 @@ Currently I am:
 - creating an entity based system (ECS) so i can better manage hierarchy and objects.
 
 Renderer/Shading Sample: 
-![Renderer/Shading Sample]([https://github.com/Kmedria/Seraph/blob/main/Rungholt_AsRenderedBySeraph.png "Seraph Engine rendered Rungholt"])
+![Renderer/Shading Sample](https://github.com/Kmedria/Seraph/blob/main/Rungholt_AsRenderedBySeraph.png)
 
 - The image above shows a sample of the renderer showing my rendering of Rungholt with the renderer as it currently is.
 
