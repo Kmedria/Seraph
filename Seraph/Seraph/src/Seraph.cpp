@@ -16,8 +16,8 @@ int Seraph::initGameEngine() {
 	auto init = Timer("Seraph Engine Initialisation");
 
 	std::string name = "Seraph";
-	int height = 540;
-	int width = 960;
+	int height = 540*1.5;
+	int width = 960*1.5;
 
 	renderer = std::unique_ptr<RendererContext>( new VulkanRenderer(window, name.c_str(), width, height));
 	renderer->initialise();
@@ -108,7 +108,7 @@ int Seraph::runGameEngine() {
 
 		SDL_MouseButtonFlags buttons = SDL_GetRelativeMouseState(&mousedx, &mousedy);
 
-		std::cout << "{" << mousedx << ":" << mousedy << "}               \r";
+		std::cout << "{" << camPos[0] << ":" << camPos[1] << ":" << camPos[2] << "}               \r";
 
 		yaw += mousedx * mouseSensitivity;
 		pitch -= mousedy * mouseSensitivity;

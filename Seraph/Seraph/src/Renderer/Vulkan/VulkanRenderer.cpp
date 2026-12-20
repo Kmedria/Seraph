@@ -12,6 +12,9 @@
 #define TINYOBJLOADER_IMPLEMENTATION
 #include <tiny_obj_loader/tiny_obj_loader.h>
 
+#define STB_IMAGE_IMPLEMENTATION
+#include <stb_image.h>
+
 #include "CommonIncludes.h"
 
 #include "Renderer/Vulkan/VulkanRenderer.h"
@@ -68,7 +71,7 @@ VulkanRenderer::VulkanRenderer(SDL_Window* window, std::string name, Uint32 widt
 	};
 
 	chk(vkCreateInstance(&instanceCreateInfo, nullptr, &instance), "Failed to create instance");
-	
+
 	volkLoadInstance(instance);
 
 	// Device
@@ -115,7 +118,7 @@ VulkanRenderer::VulkanRenderer(SDL_Window* window, std::string name, Uint32 widt
 	VkPhysicalDeviceFeatures2 enabledVk10Features{
 		.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
 		.pNext = nullptr,
-		.features = { .samplerAnisotropy = VK_TRUE}
+		.features = {.samplerAnisotropy = VK_TRUE}
 	};
 	VkPhysicalDeviceVulkan12Features enabledVk12Features{
 		.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
@@ -213,8 +216,7 @@ VulkanRenderer::VulkanRenderer(SDL_Window* window, std::string name, Uint32 widt
 	for (auto i = 0; i < imageCount; i++) {
 		VkImageViewCreateInfo viewCI{ .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, .image = swapchainImages[i], .viewType = VK_IMAGE_VIEW_TYPE_2D, .format = imageFormat, .subresourceRange{.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1 } };
 		chk(vkCreateImageView(device, &viewCI, nullptr, &swapchainImageViews[i]), "Failed to create Image views");
-	}
-
+	}	
 
 	// DEPTH attachment
 	std::vector<VkFormat> depthFormatList{ VK_FORMAT_D32_SFLOAT_S8_UINT, VK_FORMAT_D24_UNORM_S8_UINT };
@@ -340,7 +342,7 @@ VulkanRenderer::VulkanRenderer(SDL_Window* window, std::string name, Uint32 widt
 		out.write(reinterpret_cast<const char*>(verticesStatic.data()), header.vertexCount * sizeof(Vertex));
 		out.write(reinterpret_cast<const char*>(indicesStatic.data()), header.indexCount * sizeof(uint32_t));
 		out.close();
-	}	
+	}
 
 	// Static Vertex buffer
 	VkDeviceSize vStaticBufSize{ sizeof(Vertex) * verticesStatic.size() };
@@ -471,6 +473,218 @@ VulkanRenderer::VulkanRenderer(SDL_Window* window, std::string name, Uint32 widt
 	}
 
 	// Loading Textures
+	{
+		int texHeight = 0, texWidth = 0, texChannels = 0;
+		stbi_uc* pixels = stbi_load("assets/rungholt-RGBA.png", &texWidth, &texHeight, &texChannels, STBI_rgb_alpha);
+		assert(pixels != nullptr && "Failed to load texture.");
+
+		VkDeviceSize imageSize = static_cast<VkDeviceSize>(texWidth) * texHeight * 4;
+
+		uint32_t mipLevels = static_cast<uint32_t>(std::floor(std::log2(std::max(texWidth, texHeight)))) + 1;
+
+		VkImageCreateInfo texImgCI{
+			.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+			.imageType = VK_IMAGE_TYPE_2D,
+			.format = VK_FORMAT_R8G8B8A8_SRGB,
+			.extent = {.width = (uint32_t)texWidth, .height = (uint32_t)texHeight, .depth = 1 },
+			.mipLevels = mipLevels,
+			.arrayLayers = 1,
+			.samples = VK_SAMPLE_COUNT_1_BIT,
+			.tiling = VK_IMAGE_TILING_OPTIMAL,
+			.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+			.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED
+		};
+		VmaAllocationCreateInfo texImageAllocCI{ .usage = VMA_MEMORY_USAGE_AUTO };
+		chk(vmaCreateImage(allocator, &texImgCI, &texImageAllocCI, &texture.image, &texture.allocation, nullptr), "Failed to allocate memory for the texture image.");
+
+		VkImageViewCreateInfo texViewCI{ .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, .image = texture.image, .viewType = VK_IMAGE_VIEW_TYPE_2D, .format = texImgCI.format, .subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = mipLevels, .layerCount = 1 } };
+		chk(vkCreateImageView(device, &texViewCI, nullptr, &texture.view), "Failed to allocate memory for the texture image view.");
+
+		VkBuffer imgSrcBuffer{};
+		VmaAllocation imgSrcAllocation{};
+		VkBufferCreateInfo imgSrcBufferCI{
+			.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+			.size = (uint32_t)imageSize,
+			.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT
+		};
+		VmaAllocationCreateInfo imgSrcAllocCI{
+			.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT,
+			.usage = VMA_MEMORY_USAGE_AUTO };
+		VmaAllocationInfo imgSrcAllocInfo{};
+		chk(vmaCreateBuffer(allocator, &imgSrcBufferCI, &imgSrcAllocCI, &imgSrcBuffer, &imgSrcAllocation, &imgSrcAllocInfo), "Failed to create buffer for texture.");
+		memcpy(imgSrcAllocInfo.pMappedData, pixels, imageSize);
+		VkFenceCreateInfo fenceOneTimeCI{ .sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO };
+		VkFence fenceOneTime{};
+		chk(vkCreateFence(device, &fenceOneTimeCI, nullptr, &fenceOneTime), "Failed to create Fence.");
+		VkCommandBuffer cbOneTime{};
+		VkCommandBufferAllocateInfo cbOneTimeAI{
+			.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
+			.commandPool = commandPool,
+			.commandBufferCount = 1
+		};
+		chk(vkAllocateCommandBuffers(device, &cbOneTimeAI, &cbOneTime), "Failed to allocate command buffer.");
+		VkCommandBufferBeginInfo cbOneTimeBI{
+			.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
+			.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT
+		};
+		chk(vkBeginCommandBuffer(cbOneTime, &cbOneTimeBI), "Failed to begin command buffer.");
+		VkImageMemoryBarrier2 barrierTexImage{
+			.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+			.srcStageMask = VK_PIPELINE_STAGE_2_NONE,
+			.srcAccessMask = VK_ACCESS_2_NONE,
+			.dstStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+			.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
+			.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+			.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+			.image = texture.image,
+			.subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = mipLevels, .layerCount = 1 }
+		};
+		VkDependencyInfo barrierTexInfo{
+			.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+			.imageMemoryBarrierCount = 1,
+			.pImageMemoryBarriers = &barrierTexImage
+		};
+		vkCmdPipelineBarrier2(cbOneTime, &barrierTexInfo);
+
+		VkBufferImageCopy copyRegion{
+			.bufferOffset = 0,
+			.bufferRowLength = 0,
+			.bufferImageHeight = 0,
+			.imageSubresource = {
+				.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+				.mipLevel = 0,
+				.baseArrayLayer = 0,
+				.layerCount = 1
+			},
+			.imageOffset = { 0, 0, 0 },
+			.imageExtent = {
+				.width = static_cast<uint32_t>(texWidth),
+				.height = static_cast<uint32_t>(texHeight),
+			.depth = 1
+			}
+		};
+
+		vkCmdCopyBufferToImage(cbOneTime, imgSrcBuffer, texture.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copyRegion);
+
+		VkImageMemoryBarrier2 mipBarrier{
+			.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+			.image = texture.image,
+			.subresourceRange = {
+				.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+				.baseMipLevel = 0,
+				.levelCount = 1,
+				.layerCount = 1
+			}
+		};
+		VkDependencyInfo mipDepInfo{
+			.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+			.imageMemoryBarrierCount = 1,
+			.pImageMemoryBarriers = &mipBarrier
+		};
+
+		int32_t mipWidth = texWidth;
+		int32_t mipHeight = texHeight;
+
+		for (uint32_t i = 1; i < mipLevels; i++) {
+			mipBarrier.subresourceRange.baseMipLevel = i - 1;
+			mipBarrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+			mipBarrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+			mipBarrier.srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+			mipBarrier.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+			mipBarrier.dstStageMask = VK_PIPELINE_STAGE_2_BLIT_BIT;
+			mipBarrier.dstAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT;
+			vkCmdPipelineBarrier2(cbOneTime, &mipDepInfo);
+
+			VkImageBlit2 blit{
+				.sType = VK_STRUCTURE_TYPE_IMAGE_BLIT_2,
+				.srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, i - 1, 0, 1 },
+				.srcOffsets = { { 0, 0, 0 }, { mipWidth, mipHeight, 1 } },
+				.dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, i, 0, 1 },
+				.dstOffsets = { { 0, 0, 0 }, { mipWidth > 1 ? mipWidth / 2 : 1, mipHeight > 1 ? mipHeight / 2 : 1, 1 } }
+			};
+			VkBlitImageInfo2 blitInfo{
+				.sType = VK_STRUCTURE_TYPE_BLIT_IMAGE_INFO_2,
+				.srcImage = texture.image,
+				.srcImageLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+				.dstImage = texture.image,
+				.dstImageLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+				.regionCount = 1,
+				.pRegions = &blit,
+				.filter = VK_FILTER_LINEAR
+			};
+			vkCmdBlitImage2(cbOneTime, &blitInfo);
+
+			mipBarrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+			mipBarrier.newLayout = VK_IMAGE_LAYOUT_READ_ONLY_OPTIMAL;
+			mipBarrier.srcStageMask = VK_PIPELINE_STAGE_2_BLIT_BIT;
+			mipBarrier.srcAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT;
+			mipBarrier.dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+			mipBarrier.dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT;
+			vkCmdPipelineBarrier2(cbOneTime, &mipDepInfo);
+
+			if (mipWidth > 1) mipWidth /= 2;
+			if (mipHeight > 1) mipHeight /= 2;
+		}
+
+		mipBarrier.subresourceRange.baseMipLevel = mipLevels - 1;
+		mipBarrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+		mipBarrier.newLayout = VK_IMAGE_LAYOUT_READ_ONLY_OPTIMAL;
+		mipBarrier.srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+		mipBarrier.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+		mipBarrier.dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+		mipBarrier.dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT;
+		vkCmdPipelineBarrier2(cbOneTime, &mipDepInfo);
+		chk(vkEndCommandBuffer(cbOneTime), "Failed to end command buffer for texture reading.");
+
+		VkCommandBufferSubmitInfo cbOneTimeSubmitInfo{
+			.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO,
+			.commandBuffer = cbOneTime
+		};
+		VkSubmitInfo2 oneTimeSI{
+			.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2,
+			.commandBufferInfoCount = 1,
+			.pCommandBufferInfos = &cbOneTimeSubmitInfo
+		};
+		chk(vkQueueSubmit2(queue, 1, &oneTimeSI, fenceOneTime), "Failed to submit queue for texture reading.");
+		chk(vkWaitForFences(device, 1, &fenceOneTime, VK_TRUE, UINT64_MAX), "Failed to wait for fence for texture reading.");
+		vkDestroyFence(device, fenceOneTime, nullptr);
+		vmaDestroyBuffer(allocator, imgSrcBuffer, imgSrcAllocation);
+		// Sampler
+		VkSamplerCreateInfo samplerCI{
+			.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
+			.magFilter = VK_FILTER_LINEAR,
+			.minFilter = VK_FILTER_LINEAR,
+			.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR,
+			.anisotropyEnable = VK_TRUE,
+			.maxAnisotropy = 8.0f,
+			.maxLod = (float)mipLevels,
+		};
+		chk(vkCreateSampler(device, &samplerCI, nullptr, &texture.sampler), "Failed to end command buffer for texture reading.");
+
+		stbi_image_free(pixels);
+
+		VkDescriptorImageInfo textureDescriptor{
+			.sampler = texture.sampler,
+			.imageView = texture.view,
+			.imageLayout = VK_IMAGE_LAYOUT_READ_ONLY_OPTIMAL
+		};
+
+		VkDescriptorBindingFlags descVariableFlag{ VK_DESCRIPTOR_BINDING_VARIABLE_DESCRIPTOR_COUNT_BIT };
+		VkDescriptorSetLayoutBindingFlagsCreateInfo descBindingFlags{ .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO, .bindingCount = 1, .pBindingFlags = &descVariableFlag };
+		VkDescriptorSetLayoutBinding descLayoutBindingTex{ .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT };
+		VkDescriptorSetLayoutCreateInfo descLayoutTexCI{ .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .pNext = &descBindingFlags, .bindingCount = 1, .pBindings = &descLayoutBindingTex };
+		chk(vkCreateDescriptorSetLayout(device, &descLayoutTexCI, nullptr, &descriptorSetLayoutTex), "Failed to create desript set layout");
+		VkDescriptorPoolSize poolSize{ .type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1 };
+		VkDescriptorPoolCreateInfo descPoolCI{ .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .maxSets = 1, .poolSizeCount = 1, .pPoolSizes = &poolSize };
+		chk(vkCreateDescriptorPool(device, &descPoolCI, nullptr, &descriptorPool), "Failed to create descriptor set pool.");
+		uint32_t variableDescCount{ 1 };
+		VkDescriptorSetVariableDescriptorCountAllocateInfo variableDescCountAI{ .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_VARIABLE_DESCRIPTOR_COUNT_ALLOCATE_INFO_EXT, .descriptorSetCount = 1, .pDescriptorCounts = &variableDescCount };
+		VkDescriptorSetAllocateInfo texDescSetAlloc{ .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, .pNext = &variableDescCountAI, .descriptorPool = descriptorPool, .descriptorSetCount = 1, .pSetLayouts = &descriptorSetLayoutTex };
+		chk(vkAllocateDescriptorSets(device, &texDescSetAlloc, &descriptorSetTex), "Faile to allocate descriptor sets.");
+		VkWriteDescriptorSet writeDescSet{ .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = descriptorSetTex, .dstBinding = 0, .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &textureDescriptor };
+		vkUpdateDescriptorSets(device, 1, &writeDescSet, 0, nullptr);
+
+	}
 
 	// Loading Shaders
 	std::string slangShaderCode;
@@ -480,7 +694,8 @@ VulkanRenderer::VulkanRenderer(SDL_Window* window, std::string name, Uint32 widt
 		buffer << shaderFile.rdbuf();
 		slangShaderCode = buffer.str();
 		shaderFile.close();
-	} else {
+	}
+	else {
 		logMessage(logLevelError, "Failed to read file from path 'shaders/shader.slang'");
 		throw std::runtime_error("Shader file not found");
 	}
@@ -547,11 +762,11 @@ VulkanRenderer::VulkanRenderer(SDL_Window* window, std::string name, Uint32 widt
 	// Create Graphics Pipeline
 	VkPipelineLayoutCreateInfo pipelineLayoutCI{
 		.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
-		.setLayoutCount = 0,
-		.pSetLayouts = nullptr,
+		.setLayoutCount = 1,
+		.pSetLayouts = &descriptorSetLayoutTex,
 		.pushConstantRangeCount = 1,
 		.pPushConstantRanges = &pushConstantRange
-		};
+	};
 	chk(vkCreatePipelineLayout(device, &pipelineLayoutCI, nullptr, &pipelineLayout), "Failed to create pipeline layout");
 
 	VkVertexInputBindingDescription vertexBinding{
@@ -669,11 +884,9 @@ VulkanRenderer::~VulkanRenderer() {
 	}
 	vmaDestroyBuffer(allocator, vDynamicBuffer, vDynamicBufferAllocation);
 	vmaDestroyBuffer(allocator, vStaticBuffer, vStaticBufferAllocation);
-	for (auto i = 0; i < textures.size(); i++) {
-		vkDestroyImageView(device, textures[i].view, nullptr);
-		vkDestroySampler(device, textures[i].sampler, nullptr);
-		vmaDestroyImage(allocator, textures[i].image, textures[i].allocation);
-	}
+	vkDestroyImageView(device, texture.view, nullptr);
+	vkDestroySampler(device, texture.sampler, nullptr);
+	vmaDestroyImage(allocator, texture.image, texture.allocation);
 	vkDestroyDescriptorSetLayout(device, descriptorSetLayoutTex, nullptr);
 	vkDestroyDescriptorPool(device, descriptorPool, nullptr);
 	vkDestroyPipelineLayout(device, pipelineLayout, nullptr);
@@ -709,7 +922,7 @@ void VulkanRenderer::BeginFrame(glm::vec3 camPos, float pitch, float yaw) {
 	chkSwapchain(vkAcquireNextImageKHR(device, swapchain, UINT64_MAX, imageAcquiredSemaphores[frameIndex], VK_NULL_HANDLE, &imageIndex), "Failed to aquire next swapchain image");
 
 	// Update shader data
-	shaderData.projection = glm::perspective(glm::radians(45.0f), (float)windowWidth / (float)windowHeight, 0.1f, 3200.0f);
+	shaderData.projection = glm::perspective(glm::radians(45.0f), (float)windowWidth / (float)windowHeight, 0.1f, 10000.0f);
 	glm::mat4 view = glm::mat4(1.0f);
 	view = glm::rotate(view, glm::radians(pitch), glm::vec3(1.0f, 0.0f, 0.0f));
 	view = glm::rotate(view, glm::radians(yaw), glm::vec3(0.0f, 1.0f, 0.0f));
@@ -719,10 +932,12 @@ void VulkanRenderer::BeginFrame(glm::vec3 camPos, float pitch, float yaw) {
 
 	float terrainScale = 10.0f;
 	shaderData.model[0] = glm::scale(glm::mat4(1.0f), glm::vec3(terrainScale));
+	shaderData.isTextured[0] = 0;
 
 	for (auto i = 0; i < 3; i++) {
-		auto instancePos = glm::vec3((float)(i - 1) * 7.0f, 0.0f, - 20.0f);
+		auto instancePos = glm::vec3((float)(i - 1) * 7.0f, 0.0f, -20.0f);
 		shaderData.model[i + 1] = glm::translate(glm::mat4(1.0f), instancePos) * glm::mat4_cast(glm::quat(objectRotations[i]));
+		shaderData.isTextured[i + 1] = -1;
 	}
 
 	memcpy(shaderDataBuffers[frameIndex].allocationInfo.pMappedData, &shaderData, sizeof(ShaderData));
@@ -809,11 +1024,11 @@ void VulkanRenderer::Draw() {
 	VkDeviceSize vDynamicBufSize{ sizeof(Vertex) * verticesDynamic.size() };
 
 	vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-	
+
 	// static buffer first
 
 	VkDeviceSize vOffset{ 0 };
-	//vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 0, 1, &descriptorSetTex, 0, nullptr);
+	vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 0, 1, &descriptorSetTex, 0, nullptr);
 	vkCmdBindVertexBuffers(cb, 0, 1, &vStaticBuffer, &vOffset);
 	vkCmdBindIndexBuffer(cb, vStaticBuffer, vStaticBufSize, VK_INDEX_TYPE_UINT32);
 
@@ -824,6 +1039,7 @@ void VulkanRenderer::Draw() {
 	// dynamic buffer after
 	VkDeviceSize vDyanmicOffset{ 0 };
 	vkCmdBindVertexBuffers(cb, 0, 1, &vDynamicBuffer, &vDyanmicOffset);
+	//vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 0, 1, &descriptorSetTex, 0, nullptr);
 	vkCmdBindIndexBuffer(cb, vDynamicBuffer, vDynamicBufSize, VK_INDEX_TYPE_UINT32);
 
 	vkCmdPushConstants(cb, pipelineLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(VkDeviceAddress), &shaderDataBuffers[frameIndex].deviceAddress);
@@ -878,8 +1094,8 @@ void VulkanRenderer::Draw() {
 	};
 
 	chk(vkQueueSubmit2(queue, 1, &submitInfo, fences[frameIndex]), "Failed to submit queue");
-
 };
+
 void VulkanRenderer::EndFrame() {
 	// Submit command buffer
 	frameIndex = (frameIndex + 1) % maxFramesInFlight;
@@ -897,51 +1113,51 @@ void VulkanRenderer::EndFrame() {
 };
 
 void VulkanRenderer::updateSwapChain() {
-		chk(vkDeviceWaitIdle(device), "Device failed to go idle when updating swapchain");
-		chk(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(devices[deviceIndex], surface, &surfaceCaps), "Failed to get surface capabilities when updating swapchain");
-		swapchainCI.oldSwapchain = swapchain;
-		swapchainCI.imageExtent = { .width = static_cast<uint32_t>(windowWidth), .height = static_cast<uint32_t>(windowHeight) };
-		chk(vkCreateSwapchainKHR(device, &swapchainCI, nullptr, &swapchain), "Failed to recreate swapchain while updating swapchain");
-		for (auto i = 0; i < imageCount; i++) {
-			vkDestroyImageView(device, swapchainImageViews[i], nullptr);
-		}
-		chk(vkGetSwapchainImagesKHR(device, swapchain, &imageCount, nullptr), "Failed to get swapchain image count when updating swapchain");
-		swapchainImages.resize(imageCount);
-		chk(vkGetSwapchainImagesKHR(device, swapchain, &imageCount, swapchainImages.data()), "Failed to get swapchain image data when updating swapchain");
-		swapchainImageViews.resize(imageCount);
-		for (auto i = 0; i < imageCount; i++) {
-			VkImageViewCreateInfo viewCI{
-				.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
-				.image = swapchainImages[i],
-				.viewType = VK_IMAGE_VIEW_TYPE_2D,
-				.format = imageFormat,
-				.subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1}
-			};
-			chk(vkCreateImageView(device, &viewCI, nullptr, &swapchainImageViews[i]), "Failed to recreate swapchain view when updating swapchain");
-		}
-		for (auto& semaphore : renderCompleteSemaphores) {
-			vkDestroySemaphore(device, semaphore, nullptr);
-		}
-		renderCompleteSemaphores.resize(imageCount);
-		for (auto& semaphore : renderCompleteSemaphores) {
-			chk(vkCreateSemaphore(device, &semaphoreCI, nullptr, &semaphore), "Failed to recreate swapchain semaphores when updating swapchain.");
-		}
-		vkDestroySwapchainKHR(device, swapchainCI.oldSwapchain, nullptr);
-		vmaDestroyImage(allocator, depthImage, depthImageAllocation);
-		vkDestroyImageView(device, depthImageView, nullptr);
-		depthImageCI.extent = { .width = static_cast<uint32_t>(windowWidth), .height = static_cast<uint32_t>(windowHeight), .depth = 1 };
-		VmaAllocationCreateInfo allocCI{
-			.flags = VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT,
-			.usage = VMA_MEMORY_USAGE_AUTO
-		};
-		chk(vmaCreateImage(allocator, &depthImageCI, &allocCI, &depthImage, &depthImageAllocation, nullptr), "Failed to allocate depth image when recreating swapchain");
+	chk(vkDeviceWaitIdle(device), "Device failed to go idle when updating swapchain");
+	chk(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(devices[deviceIndex], surface, &surfaceCaps), "Failed to get surface capabilities when updating swapchain");
+	swapchainCI.oldSwapchain = swapchain;
+	swapchainCI.imageExtent = { .width = static_cast<uint32_t>(windowWidth), .height = static_cast<uint32_t>(windowHeight) };
+	chk(vkCreateSwapchainKHR(device, &swapchainCI, nullptr, &swapchain), "Failed to recreate swapchain while updating swapchain");
+	for (auto i = 0; i < imageCount; i++) {
+		vkDestroyImageView(device, swapchainImageViews[i], nullptr);
+	}
+	chk(vkGetSwapchainImagesKHR(device, swapchain, &imageCount, nullptr), "Failed to get swapchain image count when updating swapchain");
+	swapchainImages.resize(imageCount);
+	chk(vkGetSwapchainImagesKHR(device, swapchain, &imageCount, swapchainImages.data()), "Failed to get swapchain image data when updating swapchain");
+	swapchainImageViews.resize(imageCount);
+	for (auto i = 0; i < imageCount; i++) {
 		VkImageViewCreateInfo viewCI{
 			.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
-			.image = depthImage,
+			.image = swapchainImages[i],
 			.viewType = VK_IMAGE_VIEW_TYPE_2D,
-			.format = depthFormat,
-			.subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT, .levelCount = 1, .layerCount = 1 }
+			.format = imageFormat,
+			.subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1}
 		};
-		chk(vkCreateImageView(device, &viewCI, nullptr, &depthImageView), "Failed to recreate depth image view when updating swapchain");
-	
+		chk(vkCreateImageView(device, &viewCI, nullptr, &swapchainImageViews[i]), "Failed to recreate swapchain view when updating swapchain");
+	}
+	for (auto& semaphore : renderCompleteSemaphores) {
+		vkDestroySemaphore(device, semaphore, nullptr);
+	}
+	renderCompleteSemaphores.resize(imageCount);
+	for (auto& semaphore : renderCompleteSemaphores) {
+		chk(vkCreateSemaphore(device, &semaphoreCI, nullptr, &semaphore), "Failed to recreate swapchain semaphores when updating swapchain.");
+	}
+	vkDestroySwapchainKHR(device, swapchainCI.oldSwapchain, nullptr);
+	vmaDestroyImage(allocator, depthImage, depthImageAllocation);
+	vkDestroyImageView(device, depthImageView, nullptr);
+	depthImageCI.extent = { .width = static_cast<uint32_t>(windowWidth), .height = static_cast<uint32_t>(windowHeight), .depth = 1 };
+	VmaAllocationCreateInfo allocCI{
+		.flags = VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT,
+		.usage = VMA_MEMORY_USAGE_AUTO
+	};
+	chk(vmaCreateImage(allocator, &depthImageCI, &allocCI, &depthImage, &depthImageAllocation, nullptr), "Failed to allocate depth image when recreating swapchain");
+	VkImageViewCreateInfo viewCI{
+		.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+		.image = depthImage,
+		.viewType = VK_IMAGE_VIEW_TYPE_2D,
+		.format = depthFormat,
+		.subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT, .levelCount = 1, .layerCount = 1 }
+	};
+	chk(vkCreateImageView(device, &viewCI, nullptr, &depthImageView), "Failed to recreate depth image view when updating swapchain");
+
 };

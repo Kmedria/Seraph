@@ -78,16 +78,6 @@ private:
 		VkDeviceAddress deviceAddress{};
 	};
 	std::array<ShaderDataBuffer, maxFramesInFlight> shaderDataBuffers;
-	struct Texture {
-		VmaAllocation allocation{ VK_NULL_HANDLE };
-		VkImage image{ VK_NULL_HANDLE };
-		VkImageView view{ VK_NULL_HANDLE };
-		VkSampler sampler{ VK_NULL_HANDLE };
-	};
-	std::array<Texture, 3> textures{};
-	VkDescriptorPool descriptorPool{ VK_NULL_HANDLE };
-	VkDescriptorSetLayout descriptorSetLayoutTex{ VK_NULL_HANDLE };
-	VkDescriptorSet descriptorSetTex{ VK_NULL_HANDLE };
 
 	VkShaderModule shaderModule;
 
@@ -105,6 +95,19 @@ private:
 
 	VkSemaphoreCreateInfo semaphoreCI;
 	VkImageCreateInfo depthImageCI;
+
+	// Texture
+	struct Texture {
+		VmaAllocation allocation{ VK_NULL_HANDLE };
+		VkImage image{ VK_NULL_HANDLE };
+		VkImageView view{ VK_NULL_HANDLE };
+		VkSampler sampler{ VK_NULL_HANDLE };
+	};
+	Texture texture;
+
+	VkDescriptorPool descriptorPool{ VK_NULL_HANDLE };
+	VkDescriptorSetLayout descriptorSetLayoutTex{ VK_NULL_HANDLE };
+	VkDescriptorSet descriptorSetTex{ VK_NULL_HANDLE };
 
 	void chk(VkResult result, std::string message) {
 		if (result != VK_SUCCESS) {
