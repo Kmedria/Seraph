@@ -23,3 +23,6 @@ Renderer/Shading Sample:
 ![Renderer/Shading Sample](https://github.com/Kmedria/Seraph/blob/main/shaded%20teapot..png "Seraph Engine shaded teapot")
 
 - The image above shows a sample of the renderer showing a rendered and shaded Utah Teapot.
+
+Assets presented in the image are obtained from: 
+   Morgan McGuire, Computer Graphics Archive, July 2017 (https://casual-effects.com/data) 
