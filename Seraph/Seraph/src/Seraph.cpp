@@ -61,8 +61,8 @@ int Seraph::runGameEngine() {
 			}
 
 			// Window resize
-			if (event.type == SDL_EVENT_WINDOW_RESIZED) {
-				renderer.get()->updateSwapChain();
+			if (event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
+				renderer.get()->updateSwapChain(event.window.data1, event.window.data2);
 			}
 		}
 

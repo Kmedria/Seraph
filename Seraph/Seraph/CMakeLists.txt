@@ -31,7 +31,7 @@ target_sources(${PROJECT_NAME} PRIVATE
     "src/Renderer/Vulkan/VulkanRenderer.h"
     "src/Renderer/Vulkan/VulkanRenderer.cpp"
     "src/Renderer/Vertex.h"
- "src/Renderer/ShaderData.h")
+ "src/Renderer/ShaderData.h" "src/Engine/Entities/Entities.h")
 
 target_include_directories(${PROJECT_NAME} PRIVATE "src")
 target_include_directories(${PROJECT_NAME} PRIVATE "Dependencies")

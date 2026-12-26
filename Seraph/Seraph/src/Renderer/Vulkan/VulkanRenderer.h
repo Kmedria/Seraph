@@ -53,10 +53,17 @@ private:
 	VkCommandPool commandPool{ VK_NULL_HANDLE };
 	VkPipeline pipeline{ VK_NULL_HANDLE };
 	VkPipelineLayout pipelineLayout{ VK_NULL_HANDLE };
-	VkImage depthImage;
+
 	VmaAllocator allocator{ VK_NULL_HANDLE };
+	
+	VkImage depthImage;
 	VmaAllocation depthImageAllocation;
 	VkImageView depthImageView;
+
+	VkImage multisampledImage;
+	VmaAllocation multisampledImageAllocation;
+	VkImageView multisampledImageView;
+
 	std::vector<VkImage> swapchainImages;
 	std::vector<VkImageView> swapchainImageViews;
 	std::array<VkCommandBuffer, maxFramesInFlight> commandBuffers;
@@ -95,6 +102,7 @@ private:
 
 	VkSemaphoreCreateInfo semaphoreCI;
 	VkImageCreateInfo depthImageCI;
+	VkImageCreateInfo multisamplingImageCI;
 
 	// Texture
 	struct Texture {
@@ -102,6 +110,7 @@ private:
 		VkImage image{ VK_NULL_HANDLE };
 		VkImageView view{ VK_NULL_HANDLE };
 		VkSampler sampler{ VK_NULL_HANDLE };
+		unsigned int mipLevel = 1;
 	};
 	Texture texture;
 
@@ -146,5 +155,5 @@ public:
 	void Draw() override;
 	void EndFrame() override;
 	
-	void updateSwapChain() override;
+	void updateSwapChain(int32_t newWidth, int32_t newHeight) override;
 };

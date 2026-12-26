@@ -36,6 +36,6 @@ public:
 	virtual void BeginFrame(glm::vec3 camPos, float pitch, float yaw) {};
 	virtual void Draw() {};
 	virtual void EndFrame() {};
-	virtual void updateSwapChain() {};
+	virtual void updateSwapChain(int32_t newWidth, int32_t newHeight) {};
 
 };
